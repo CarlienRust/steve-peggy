@@ -38,6 +38,7 @@ Hosted API (Render + Qdrant Cloud + Gemini) and local solo stack both exist. Use
 | Setup checks | `/setup/checks` — `GET /setup/checks` |
 | Supabase pooler fix | asyncpg `statement_cache_size=0` for transaction pooler |
 | Study design save | Per-section Save; findings summary on upload |
+| Dataset skip / Storage files / calendar occurrence | Per-file skip validation; API Storage download for preview and extraction; edit/delete one event in a series (`035`) |
 | Groq + Ollama default | [ENV.md](ENV.md) |
 | Dedup on ingest | PMID / DOI / title per `source_type` |
 | Ask Peggy modes | Auto (agent) / Ask / Gaps / Compare |

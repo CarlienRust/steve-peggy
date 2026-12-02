@@ -189,6 +189,7 @@ Diagram: [docs/peggy_architecture.svg](docs/peggy_architecture.svg)
 | [docs/ENV.md](docs/ENV.md)                   | Ollama local / Gemini deploy LLM setup               |
 | [docs/ROADMAP.md](docs/ROADMAP.md)           | Done vs outstanding                                  |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | API, collections, routes, objective linking          |
+| [docs/DATA_FETCHING.md](docs/DATA_FETCHING.md) | Server prefetch, TanStack Query                      |
 | [docs/AGENT.md](docs/AGENT.md)               | Chat modes; reactive agent                           |
 | [docs/SECURITY.md](docs/SECURITY.md)         | Auth, Storage, PHI                                   |
 | [docs/TESTING.md](docs/TESTING.md)           | pytest + future Playwright                           |

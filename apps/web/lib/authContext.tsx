@@ -14,9 +14,19 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue>({ ready: false, userId: null });
 
-export function AuthSessionBridge({ children }: { children: ReactNode }) {
+export function AuthSessionBridge({
+  children,
+  initialUserId,
+}: {
+  children: ReactNode;
+  initialUserId?: string | null;
+}) {
   const queryClient = useQueryClient();
-  const [state, setState] = useState<AuthContextValue>({ ready: false, userId: null });
+  const [state, setState] = useState<AuthContextValue>(() =>
+    isAuthOptional()
+      ? { ready: true, userId: SOLO_USER_ID }
+      : { ready: Boolean(initialUserId), userId: initialUserId ?? null }
+  );
 
   useEffect(() => {
     if (isAuthOptional()) {
@@ -50,11 +60,6 @@ export function AuthSessionBridge({ children }: { children: ReactNode }) {
       if (event === "SIGNED_OUT") {
         saveActiveWorkspaceId(null);
         queryClient.clear();
-        return;
-      }
-
-      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
-        void queryClient.invalidateQueries();
       }
     });
 

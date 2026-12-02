@@ -8,7 +8,13 @@ import { WorkspaceProvider } from "@/lib/workspaceContext";
 
 const NO_SHELL_PREFIXES = ["/login", "/auth/", "/onboarding"];
 
-export function ConditionalShell({ children }: { children: ReactNode }) {
+export function ConditionalShell({
+  children,
+  initialWorkspaceId,
+}: {
+  children: ReactNode;
+  initialWorkspaceId?: string | null;
+}) {
   const pathname = usePathname() ?? "";
   const isHomeShell =
     pathname === "/" ||
@@ -28,5 +34,5 @@ export function ConditionalShell({ children }: { children: ReactNode }) {
     <AppShell>{children}</AppShell>
   );
 
-  return <WorkspaceProvider>{inner}</WorkspaceProvider>;
+  return <WorkspaceProvider initialWorkspaceId={initialWorkspaceId}>{inner}</WorkspaceProvider>;
 }

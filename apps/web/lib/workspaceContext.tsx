@@ -16,15 +16,21 @@ type WorkspaceContextValue = {
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
-export function WorkspaceProvider({ children }: { children: ReactNode }) {
+export function WorkspaceProvider({
+  children,
+  initialWorkspaceId,
+}: {
+  children: ReactNode;
+  initialWorkspaceId?: string | null;
+}) {
   const queryClient = useQueryClient();
   const { ready, userId } = useAuthSession();
-  const [activeId, setActiveIdState] = useState<string | null>(null);
+  const [activeId, setActiveIdState] = useState<string | null>(initialWorkspaceId ?? null);
 
   useEffect(() => {
     if (!ready) return;
-    setActiveIdState(loadActiveWorkspaceId());
-  }, [ready, userId]);
+    setActiveIdState(loadActiveWorkspaceId() ?? initialWorkspaceId ?? null);
+  }, [ready, userId, initialWorkspaceId]);
 
   const { data, isLoading, isFetching, refetch } = useQuery({
     queryKey: queryKeys.workspaces(userId ?? undefined),
@@ -59,7 +65,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       workspaces,
       activeWorkspace,
       setActiveWorkspaceId,
-      isLoading: !ready || isLoading,
+      isLoading: data === undefined && (!ready || isLoading),
       refetch: () => {
         void refetch();
         if (userId) {

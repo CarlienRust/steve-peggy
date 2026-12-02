@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 from core.ingest.pdf import extract_text_from_pdf, is_pdf
@@ -12,6 +13,8 @@ from core.rag import prompts
 from core.safety.phi_guard import assert_no_phi
 from core.safety.policy import CLASS_B, assert_can_send, set_policy_context
 from core.store import catalog, file_store, qdrant_store
+
+logger = logging.getLogger(__name__)
 
 SAMPLE_KEYS = ("studyType", "expectedN", "setting", "inclusionCriteria", "exclusionCriteria")
 
@@ -136,7 +139,10 @@ async def load_paper_text(user_id: str, paper: dict) -> str:
     bits: list[str] = []
     try:
         raw = await file_store.get_paper_bytes(user_id, paper)
+    except FileNotFoundError:
+        raw = b""
     except Exception:
+        logger.warning("load_paper_text file read failed for paper %s", paper.get("id"), exc_info=True)
         raw = b""
     if raw:
         name = str(paper.get("original_filename") or paper.get("title") or "")

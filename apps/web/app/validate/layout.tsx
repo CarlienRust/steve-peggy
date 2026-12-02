@@ -1,3 +1,5 @@
+import { PrefetchBoundary } from "@/components/PrefetchBoundary";
+
 export default function ValidateLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return <PrefetchBoundary>{children}</PrefetchBoundary>;
 }

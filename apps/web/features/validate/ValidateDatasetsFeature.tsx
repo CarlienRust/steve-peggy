@@ -54,19 +54,22 @@ export function ValidateDatasetsFeature() {
   const [validateError, setValidateError] = useState<string | null>(null);
   const { studyDesign, commitSection } = useStudyDesign(activeWorkspace?.id);
 
-  const skipValidation = Boolean(
+  const skipAll = Boolean(
     activeWorkspace?.settings &&
       (activeWorkspace.settings as Record<string, unknown>).dataset_validation_not_required === true
   );
+  const skipIds = Array.isArray(activeWorkspace?.settings?.dataset_validation_skip_ids)
+    ? (activeWorkspace.settings.dataset_validation_skip_ids as unknown[]).map((id) => Number(id)).filter((id) => Number.isFinite(id))
+    : [];
 
   const skipMut = useMutation({
-    mutationFn: async (skipped: boolean) => {
+    mutationFn: async ({ paperId, skipped }: { paperId: number; skipped: boolean }) => {
       if (!activeWorkspace) throw new Error("No project selected");
+      const next = skipped ? Array.from(new Set([...skipIds, paperId])) : skipIds.filter((id) => id !== paperId);
       return peggyApi.updateWorkspace(activeWorkspace.id, {
         settings: {
           ...(activeWorkspace.settings ?? {}),
-          dataset_validation_not_required: skipped,
-          dataset_validation_not_required_at: skipped ? new Date().toISOString() : null,
+          dataset_validation_skip_ids: next,
         },
       });
     },
@@ -189,11 +192,6 @@ export function ValidateDatasetsFeature() {
       <Alert severity="info">
         Same files as <Link href="/study-design/samples">Samples</Link>. Check format and readiness here.
       </Alert>
-      <DatasetValidationSkip
-        checked={skipValidation}
-        disabled={skipMut.isPending}
-        onChange={(skipped) => skipMut.mutate(skipped)}
-      />
       {skipMut.isError ? <Alert severity="error">{formatApiError(skipMut.error)}</Alert> : null}
 
       <Paper variant="outlined" sx={{ overflow: "hidden" }}>
@@ -287,13 +285,20 @@ export function ValidateDatasetsFeature() {
                   </TableCell>
                   <TableCell sx={{ width: 90 }}>{formatAdded(p.ingested_at)}</TableCell>
                   <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                    {p.id != null ? (
+                      <DatasetValidationSkip
+                        checked={skipAll || skipIds.includes(p.id)}
+                        disabled={skipMut.isPending || skipAll}
+                        onChange={(skipped) => skipMut.mutate({ paperId: p.id!, skipped })}
+                      />
+                    ) : null}
                     <IconButton size="small" aria-label="Preview" disabled={!p.id} onClick={() => setPreviewPaper(p)}>
                       <VisibilityOutlinedIcon fontSize="small" />
                     </IconButton>
                     <IconButton
                       size="small"
                       aria-label="Validate"
-                      disabled={!p.id}
+                      disabled={!p.id || skipAll || (p.id != null && skipIds.includes(p.id))}
                       onClick={() => setValidateDialogPaper(p)}
                     >
                       <FactCheckOutlinedIcon fontSize="small" />

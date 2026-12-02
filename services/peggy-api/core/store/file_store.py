@@ -132,12 +132,15 @@ def is_canonical_storage_key(storage_key: str | None, paper: dict) -> bool:
 
 async def get_paper_bytes(user_id: str, paper: dict) -> bytes:
     storage_key = paper.get("storage_key")
+    stored_path = ""
     if storage_key:
         try:
             return await get_bytes(str(storage_key))
         except FileNotFoundError:
-            pass
+            stored_path = _normalize_object_path(_split_key(str(storage_key))[1])
     keys = [canonical_object_path(paper), *_legacy_object_keys(user_id, paper)]
+    if stored_path:
+        keys.insert(0, stored_path)
     seen: set[str] = set()
     unique_keys: list[str] = []
     for key in keys:
@@ -294,9 +297,18 @@ def _sb_base() -> str:
     return f"{config.SUPABASE_URL.rstrip('/')}/storage/v1"
 
 
-def _object_url(object_path: str) -> str:
-    encoded = quote(object_path, safe="/")
-    return f"{_sb_base()}/object/{config.STORAGE_BUCKET}/{encoded}"
+def _normalize_object_path(object_path: str) -> str:
+    path = (object_path or "").lstrip("/")
+    bucket = (config.STORAGE_BUCKET or "").strip().strip("/")
+    if bucket and (path == bucket or path.startswith(bucket + "/")):
+        path = path[len(bucket) :].lstrip("/")
+    return path
+
+
+def _object_url(object_path: str, *, authenticated: bool = False) -> str:
+    encoded = quote(_normalize_object_path(object_path), safe="/")
+    kind = "object/authenticated" if authenticated else "object"
+    return f"{_sb_base()}/{kind}/{config.STORAGE_BUCKET}/{encoded}"
 
 
 async def _ensure_bucket(client: httpx.AsyncClient) -> None:
@@ -361,37 +373,63 @@ async def _list_candidate_keys(user_id: str, paper: dict) -> list[str]:
     return found
 
 
-async def _sb_list(prefix: str) -> list[str]:
-    names: list[str] = []
+async def _sb_list_page(prefix: str, offset: int) -> list[dict]:
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             r = await client.post(
                 f"{_sb_base()}/object/list/{config.STORAGE_BUCKET}",
                 headers=_sb_headers({"Content-Type": "application/json"}),
-                json={"prefix": prefix, "limit": 100},
+                json={"prefix": prefix, "limit": 100, "offset": offset},
             )
             if r.status_code >= 400:
                 return []
             rows = r.json()
-            if not isinstance(rows, list):
-                return []
-            for row in rows:
-                if isinstance(row, dict) and row.get("name"):
-                    names.append(str(row["name"]))
-                elif isinstance(row, str):
-                    names.append(row)
+            return rows if isinstance(rows, list) else []
     except Exception:
         return []
-    return names
+
+
+async def _sb_list(prefix: str) -> list[str]:
+    """Full object keys under prefix, including nested folders."""
+    found: list[str] = []
+    offset = 0
+    while True:
+        rows = await _sb_list_page(prefix, offset)
+        if not rows:
+            break
+        for row in rows:
+            if isinstance(row, str):
+                name = row
+                is_folder = False
+            elif isinstance(row, dict) and row.get("name"):
+                name = str(row["name"])
+                is_folder = row.get("id") is None
+            else:
+                continue
+            full = name if str(name).startswith(prefix) else f"{prefix}{name}"
+            if is_folder:
+                nested = full if full.endswith("/") else f"{full}/"
+                found.extend(await _sb_list(nested))
+            else:
+                found.append(full)
+        if len(rows) < 100:
+            break
+        offset += 100
+    return found
 
 
 async def _sb_download(object_path: str) -> bytes:
+    path = _normalize_object_path(object_path)
     async with httpx.AsyncClient(timeout=60.0) as client:
-        url = _object_url(object_path)
-        r = await client.get(url, headers=_sb_headers())
-        if r.status_code >= 400:
-            raise FileNotFoundError(object_path)
-        return r.content
+        last_status = 0
+        for authenticated in (False, True):
+            url = _object_url(path, authenticated=authenticated)
+            r = await client.get(url, headers=_sb_headers())
+            last_status = r.status_code
+            if r.status_code < 400:
+                return r.content
+        logger.warning("Supabase Storage download failed %s for %s", last_status, path)
+        raise FileNotFoundError(path)
 
 
 async def _sb_delete(object_path: str) -> None:

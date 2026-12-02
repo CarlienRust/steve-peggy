@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import { peggyApi, queryKeys } from "@/lib/api";
+import { STALE_TIME_STATIC } from "@/lib/queryClient";
 import { normalizeObjectives } from "@/lib/objectives";
 import { useAuthSession } from "@/lib/authContext";
 import { isAuthOptional } from "@/lib/localMode";
@@ -44,8 +45,7 @@ export function DashboardPage() {
   const health = useQuery({
     queryKey: queryKeys.health,
     queryFn: () => peggyApi.health(),
-    staleTime: 5 * 60_000,
-    refetchOnWindowFocus: false,
+    staleTime: STALE_TIME_STATIC,
     retry: 1,
   });
   const corpus = useQuery({

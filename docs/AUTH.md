@@ -30,7 +30,8 @@ sequenceDiagram
 | Supabase email + password | `/login` — password or magic link; register with password |
 | Password reset | `/login/forgot-password` → email link → `/auth/update-password` |
 | Optional TOTP MFA | Peggy AI settings → Add authenticator app. If a factor exists, password sign-in and magic-link callback require an aal2 code (`/login?mfa=1`). Enable MFA in Supabase: Authentication → MFA. Solo/`AUTH_REQUIRED=false` skips this. |
-| Bearer token on API calls | `lib/api.ts` + `AuthTokenBridge` in `providers.tsx` |
+| Bearer token on API calls | `lib/api.ts` + `AuthSessionBridge` in `providers.tsx` |
+| Server-side catalog reads | Cookie JWT via `serverApiGet`; see [DATA_FETCHING.md](DATA_FETCHING.md) |
 | API JWT verification | `core/auth/jwt.py`, `core/auth/deps.py` |
 | User-scoped catalog | `user_id` on all tables; SQLite fallback when `DATABASE_URL` unset |
 | User-scoped Qdrant | `user_id` in payload + search/scroll filters |

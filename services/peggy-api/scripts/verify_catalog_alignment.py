@@ -85,6 +85,7 @@ WORKSPACE_SETTINGS_KEYS_DOC = (
     "peer_reviewed_only",
     "aims_objectives_signoff",
     "dataset_validation_not_required",
+    "dataset_validation_skip_ids",
 )
 
 STUDY_DESIGN_JSON_KEYS_DOC = (

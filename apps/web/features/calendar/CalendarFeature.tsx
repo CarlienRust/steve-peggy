@@ -108,6 +108,7 @@ export function CalendarFeature() {
   });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingOccurrenceStartsAt, setEditingOccurrenceStartsAt] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
 
   const workspacesQuery = useQuery({
@@ -122,7 +123,7 @@ export function CalendarFeature() {
   });
 
   const saveEvent = useMutation({
-    mutationFn: () => {
+    mutationFn: (scope: "series" | "occurrence") => {
       const body = {
         title: draft.title.trim(),
         kind: draft.kind,
@@ -133,19 +134,27 @@ export function CalendarFeature() {
         recurrence: draft.recurrence,
         recurrence_until: draft.recurrence_until ? fromLocalInput(draft.recurrence_until) : null,
       };
-      if (editingId) return peggyApi.updateCalendarEvent(editingId, body);
+      if (editingId) {
+        return peggyApi.updateCalendarEvent(editingId, {
+          ...body,
+          scope,
+          occurrence_starts_at: editingOccurrenceStartsAt ?? undefined,
+        });
+      }
       return peggyApi.createCalendarEvent(body);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["calendar"] });
       setDialogOpen(false);
       setEditingId(null);
+      setEditingOccurrenceStartsAt(null);
       setDraft(emptyDraft());
     },
   });
 
   const openEdit = (ev: CalendarEvent) => {
     setEditingId(ev.id);
+    setEditingOccurrenceStartsAt(ev.occurrence_starts_at ?? ev.starts_at);
     setDraft({
       title: ev.title || "",
       kind: ev.kind,
@@ -160,9 +169,12 @@ export function CalendarFeature() {
   };
 
   const deleteEvent = useMutation({
-    mutationFn: (id: string) => peggyApi.deleteCalendarEvent(id),
+    mutationFn: (opts: { id: string; scope: "series" | "occurrence"; occurrenceStartsAt?: string }) =>
+      peggyApi.deleteCalendarEvent(opts.id, { scope: opts.scope, occurrenceStartsAt: opts.occurrenceStartsAt }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["calendar"] }),
   });
+
+  const isSeriesEdit = Boolean(editingId && draft.recurrence !== "none");
 
   const events = eventsQuery.data?.events ?? [];
   const cells = useMemo(() => monthCells(cursor.year, cursor.month), [cursor]);
@@ -305,9 +317,41 @@ export function CalendarFeature() {
               <Button size="small" onClick={() => openEdit(ev)} sx={{ textTransform: "none" }}>
                 Edit
               </Button>
-              <Button size="small" color="warning" onClick={() => deleteEvent.mutate(ev.id)}>
-                {ev.recurrence && ev.recurrence !== "none" ? "Delete series" : "Delete"}
-              </Button>
+              {ev.recurrence && ev.recurrence !== "none" ? (
+                <>
+                  <Button
+                    size="small"
+                    color="warning"
+                    onClick={() =>
+                      deleteEvent.mutate({
+                        id: ev.id,
+                        scope: "occurrence",
+                        occurrenceStartsAt: ev.occurrence_starts_at ?? ev.starts_at,
+                      })
+                    }
+                    sx={{ textTransform: "none" }}
+                  >
+                    Delete this event
+                  </Button>
+                  <Button
+                    size="small"
+                    color="warning"
+                    onClick={() => deleteEvent.mutate({ id: ev.id, scope: "series" })}
+                    sx={{ textTransform: "none" }}
+                  >
+                    Delete series
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  size="small"
+                  color="warning"
+                  onClick={() => deleteEvent.mutate({ id: ev.id, scope: "series" })}
+                  sx={{ textTransform: "none" }}
+                >
+                  Delete
+                </Button>
+              )}
             </Stack>
           ))}
         {events.length === 0 ? (
@@ -403,13 +447,39 @@ export function CalendarFeature() {
             onClick={() => {
               setDialogOpen(false);
               setEditingId(null);
+              setEditingOccurrenceStartsAt(null);
             }}
           >
             Cancel
           </Button>
-          <Button variant="contained" disabled={!draft.title.trim() || saveEvent.isPending} onClick={() => saveEvent.mutate()}>
-            Save
-          </Button>
+          {isSeriesEdit ? (
+            <>
+              <Button
+                variant="outlined"
+                disabled={!draft.title.trim() || saveEvent.isPending || !editingOccurrenceStartsAt}
+                onClick={() => saveEvent.mutate("occurrence")}
+                sx={{ textTransform: "none" }}
+              >
+                Save this event
+              </Button>
+              <Button
+                variant="contained"
+                disabled={!draft.title.trim() || saveEvent.isPending}
+                onClick={() => saveEvent.mutate("series")}
+                sx={{ textTransform: "none" }}
+              >
+                Save series
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant="contained"
+              disabled={!draft.title.trim() || saveEvent.isPending}
+              onClick={() => saveEvent.mutate("series")}
+            >
+              Save
+            </Button>
+          )}
         </DialogActions>
       </Dialog>
     </Box>

@@ -266,7 +266,7 @@ function parseApiErrorDetail(raw: string): ApiErrorDetail | undefined {
   return undefined;
 }
 
-async function throwApiError(res: Response, text: string): Promise<never> {
+export async function throwApiError(res: Response, text: string): Promise<never> {
   const detail = parseApiErrorDetail(text);
   const retryAfterHeader = res.headers.get("Retry-After");
   const retryAfter = retryAfterHeader ? Number(retryAfterHeader) : undefined;
@@ -378,7 +378,10 @@ export type CalendarEvent = {
   source_id?: string | null;
   recurrence?: "none" | "weekly" | "monthly" | "yearly";
   recurrence_until?: string | null;
+  recurrence_exceptions?: string[];
   occurrence_index?: number;
+  series_starts_at?: string;
+  occurrence_starts_at?: string;
   created_at?: string;
   updated_at?: string;
 };
@@ -532,11 +535,18 @@ export const peggyApi = {
     recurrence_until?: string | null;
   }) => apiFetch<CalendarEvent>("/calendar/events", { method: "POST", body: JSON.stringify(body) }),
 
-  updateCalendarEvent: (id: string, body: Partial<CalendarEvent>) =>
-    apiFetch<CalendarEvent>(`/calendar/events/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  updateCalendarEvent: (
+    id: string,
+    body: Partial<CalendarEvent> & { scope?: "series" | "occurrence"; occurrence_starts_at?: string }
+  ) => apiFetch<CalendarEvent>(`/calendar/events/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
 
-  deleteCalendarEvent: (id: string) =>
-    apiFetch<{ status: string; id: string }>(`/calendar/events/${id}`, { method: "DELETE" }),
+  deleteCalendarEvent: (id: string, opts?: { scope?: "series" | "occurrence"; occurrenceStartsAt?: string }) => {
+    const params = new URLSearchParams();
+    if (opts?.scope) params.set("scope", opts.scope);
+    if (opts?.occurrenceStartsAt) params.set("occurrence_starts_at", opts.occurrenceStartsAt);
+    const q = params.toString() ? `?${params.toString()}` : "";
+    return apiFetch<{ status: string; id: string }>(`/calendar/events/${id}${q}`, { method: "DELETE" });
+  },
 
   listLabBook: (workspaceId: string) =>
     apiFetch<{ entries: LabBookEntry[]; count: number }>(`/workspaces/${workspaceId}/lab-book`),

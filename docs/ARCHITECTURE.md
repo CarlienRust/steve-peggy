@@ -54,7 +54,7 @@ Agent session memory uses catalog tables (`agent_sessions`, `agent_messages`) sc
 
 Embeddings: `sentence-transformers` or hash locally; hosted Gemini (`EMBEDDING_BACKEND=gemini`, `text-embedding-004`, 768-d) uses **versioned** Qdrant collection names (`peggy_literature__text_embedding_004_768`). Hash on Render is the env default and is **not** semantic. Search uses `query_points` (Qdrant client ≥1.16). All vector ops filter by `user_id` and `workspace_id`. Chat, agent, compare, and gap search also filter `source_type` to `literature` and `own_findings`, omit retracted points, and honor workspace `settings.peer_reviewed_only` (default true). **Sample dataset files are never upserted** into these collections. Project-text embed/LLM calls go through `core/safety/policy.py`.
 
-Original PDF/CSV/SAV/HTML bytes live in `UPLOAD_DIR` locally. On hosted (`DATABASE_URL` set), upload **requires** `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` and writes private bucket `peggy-uploads` (`sb:` keys). Preview on disk is cache only; `GET /corpus/{id}/file` reads Storage if the Render disk is empty, including older `local:` keys. Object paths: `{project_id}/{filename}` for literature PDFs; `{project_id}/study_docs/{filename}` for ethics PDFs and sample datasets. `GET /health` `storage` is false when hosted credentials are missing.
+Original PDF/CSV/SAV/HTML bytes live in `UPLOAD_DIR` locally. On hosted (`DATABASE_URL` set), upload **requires** `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` and writes private bucket `peggy-uploads` (`sb:` keys). Preview on disk is cache only; `GET /corpus/{id}/file` and extraction (`load_paper_text`) read Storage on the API (service role), including nested prefixes and older `local:` keys. Object paths: `{project_id}/{filename}` for literature PDFs; `{project_id}/study_docs/{filename}` for ethics PDFs and sample datasets. `GET /health` `storage` is false when hosted credentials are missing.
 
 ## LLM providers
 
@@ -114,8 +114,8 @@ Factory: `core/llm/provider.py` · Health: `GET /health` (`llm_reachable`, `embe
 | `DELETE /account` | Purge all projects then delete the auth user |
 | `GET/PATCH /workspaces/{id}/study-design` | One `study_design` row per project. Save updates that section’s column (`samples`, `ethics`, `budget`, `methods_plan`, `analysis_plan`, `proposal`, `objective_links`). Saving ethics expiry upserts a calendar event. PDF uploads stay in `papers`; Save stores their ids as `linkedDocuments` on samples or ethics. |
 | `GET/PUT /workspaces/{id}/project-admin` | One `project_admin` row per workspace (registration, dates, grants, outputs, MOU, registration PDF, co-investigator, optional data-transfer, funding PDFs). Files are `project_documents`. Dated fields upsert calendar events. |
-| `GET/POST /calendar/events` | User calendar; optional `workspace_id` filter |
-| `PATCH/DELETE /calendar/events/{id}` | Update or delete a calendar event |
+| `GET/POST /calendar/events` | User calendar; optional `workspace_id` filter. Recurring series expand on list. |
+| `PATCH/DELETE /calendar/events/{id}` | Update or delete a series (`scope=series`) or one occurrence (`scope=occurrence` + `occurrence_starts_at`). Skipped dates store on `recurrence_exceptions`. |
 | `GET/POST /workspaces/{id}/lab-book` | Project lab book notes |
 | `POST /workspaces/{id}/lab-book/image` | Lab book note with image |
 | `GET /workspaces/{id}/lab-book/{id}/file` | Stored lab book image |
@@ -174,7 +174,7 @@ Workflow and chat responses include `sources[]`, `confidence`, `limitations`. Ch
 | `/` | 01 Home | `PeggyWelcomeHub` (unchanged) then stats (projects / literature papers / unread), project cards with paper counts, recent activity derived from ingest/open/read timestamps (no activity table), reading reminder → journal |
 | `/projects` | 02 Project hub | Dedicated project list and **+ New project** |
 | `/projects/new` | — | Same wizard from Home and Project hub. Step 1: name, type, field, starting point (creates a draft project). Step 2: idea generates field suggestions; gap scans literature (abstracts) then shows topics; proposal upload + seed preview for review. Step 3: AI privacy (saved onto the draft). `/setup/step-*` redirects here. |
-| `/calendar` | 03 Calendar | Month/list events; optional project filter; Add event; weekly/monthly/yearly repeat (one stored series, expanded on list). Ethics renewal and project-admin dates arrive from those screens. |
+| `/calendar` | 03 Calendar | Month/list events; optional project filter; Add event; weekly/monthly/yearly repeat (one stored series, expanded on list). Edit/delete one occurrence or the series. Ethics renewal and project-admin dates arrive from those screens. |
 | `/reading-journal` | 04 Reading journal | Literature only; To read / Completed (`read_at`); search, project filter, paper cards with project title and PMID; Preview PDF; delete one paper or all literature; migrate stored files on load |
 | `/ask` | 05 Ask Peggy | Research assistant chat; project + sources (literature / own findings / both); suggested questions fill the composer; Auto/Ask. Same layout as in-project Ask Peggy. |
 | `/useful-links` | 06 Useful links | Curated external resources by category |
@@ -187,7 +187,7 @@ Workflow and chat responses include `sources[]`, `confidence`, `limitations`. Ch
 | `/validate` | 03 Validate | Section hub (when to use each step); tab bar on sub-pages |
 | `/validate/gap-analysis` | 02 · Gap analysis | Quick scan, evidence coverage matrix, open gaps (Figma-aligned) |
 | `/validate/literature` | 02 · Literature search | Table + inline extraction panel; `?paperId=` / `?q=` |
-| `/validate/datasets` | · Validate datasets | Upload `sample_datasets` (shared with Samples). Optional `settings.dataset_validation_not_required`. Format/readiness check. |
+| `/validate/datasets` | · Validate datasets | Upload `sample_datasets` (shared with Samples). Per-file **Skip validation** (`settings.dataset_validation_skip_ids`). Format/readiness check. |
 | `/validate/aim` | 02 · Aim and objectives | Multiple aims (overall required + Aim 1…); objectives each linked to one aim; **Save aims** / **Save objectives**; literature check |
 | `/study-design` | 04 Study Design | Section hub; tab bar on sub-pages |
 | `/study-design/samples` | 04 · Samples | Cohort profile (study type, data types, setting, population, recruitment, inclusion/exclusion, age range) + optional PDF/CSV/TSV/SAV upload (`sample_datasets`; confirm at own risk). **Preview** shows the data table (same parse as the Analysis tool). Edit/Delete on each row. |
@@ -227,6 +227,7 @@ Migration: `009_objective_links.sql` adds the `objective_links` column. See [DAT
 - **Section tabs** — Study Design and Results use `SectionGroupLayout` (section eyebrow + `SectionSubNav` tabs). Sidebar child links for those groups stay collapsed on sub-routes so tabs are the primary wayfinding.
 - **Page surfaces** — Inner routes use `PageSection` (single bordered panel) and `PageHeader` with `compact` under section layouts; top-level pages (Dashboard, Corpus, Chat) keep full headers.
 - **Desktop only** — AppShell and HomeAppShell are the desktop layout. Below the `md` breakpoint (900px) a full-screen message says Peggy is built for desktop web. There is no mobile chrome.
+- **Data loading** — Catalog and study design are loaded through peggy-api (JWT). Supabase SSR supplies the session cookie only. Authenticated pages server-prefetch into TanStack Query (`PrefetchBoundary`). See [DATA_FETCHING.md](DATA_FETCHING.md).
 - **Data safety** — `DataSafetyBanner` on Samples & datasets only (de-identified cohort text and optional uploads).
 - **Study design save** — each section has a Save button. It stays disabled when that section matches the stored row. Edits stay in the form until Save. Uploaded PDFs are linked on Save and do not replace typed fields.
 - **Methods + analysis review** — Review on either planner sends both pasted plans (plus steps) as one protocol. Gaps already covered in the other plan should not be listed. The same `lastResult` is stored on both sections.

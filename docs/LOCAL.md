@@ -175,4 +175,6 @@ This prevents pause during dev; it does not unpause an already-paused project (r
 cd services/peggy-api && source .venv/bin/activate && pytest -v
 ```
 
+Web data loading (server prefetch, not browser Supabase catalog): [DATA_FETCHING.md](DATA_FETCHING.md).
+
 Production path (later): [SCALE.md](SCALE.md)

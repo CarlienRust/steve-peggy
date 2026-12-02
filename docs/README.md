@@ -7,6 +7,7 @@ How the current app is built, run, and deployed. Do not add extra files; extend 
 | [LOCAL.md](LOCAL.md) | **Start here** — run Peggy on your machine (solo or signed-in) |
 | [ENV.md](ENV.md) | Ollama, Gemini, Supabase, API keys |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Routes, API, corpora, objective linking |
+| [DATA_FETCHING.md](DATA_FETCHING.md) | Server prefetch, TanStack Query, no browser catalog via Supabase |
 | [AGENT.md](AGENT.md) | Chat modes and reactive agent |
 | [DATABASE.md](DATABASE.md) | SQLite vs Postgres, migrations |
 | [AUTH.md](AUTH.md) | Supabase Auth |
@@ -24,6 +25,7 @@ Repo entry: [../README.md](../README.md)
 ## When you change the product
 
 - **User-facing** (routes, ingest, corpus, UI, local run) → [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), [LOCAL.md](LOCAL.md), [../README.md](../README.md)
+- **Data fetching** (server prefetch, query cache) → [DATA_FETCHING.md](DATA_FETCHING.md)
 - **UI copy** (labels, alerts, help, tooltips) → [ARCHITECTURE.md](ARCHITECTURE.md) UI copy; Cursor rule `.cursor/rules/ui-copy.mdc`
 - **Objectives / study design linking** → also [DATABASE.md](DATABASE.md)
 - **Study Design claims or methodology copy** → also [REFERENCES.md](REFERENCES.md)

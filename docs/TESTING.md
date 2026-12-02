@@ -34,7 +34,8 @@ Unit (many)        chunker, pubmed, dedup, intent, pdf, llm health, analysis row
 | Unit | `test_analysis_routes.py` | Methods extraction module; route build; stale; analysis_runs |
 | Unit | `test_no_debug_agent_log.py` | `debug_agent_log` removed |
 | Unit | `test_isolation_canary.py` | Qdrant filter includes user + workspace |
-| Unit | `test_upload_guardrails.py` | LLM source filters; Storage paths; hosted put requires Storage credentials; legacy file migrate + delete |
+| Unit | `test_upload_guardrails.py` | LLM source filters; Storage paths; hosted put requires Storage credentials; legacy file migrate + delete; bucket prefix strip |
+| Unit | `test_calendar_recurrence.py` | Series expand; until; skipped occurrences |
 | Unit | `test_pg_datetime.py` | Workspace `last_opened_at` ISO-Z strings for asyncpg |
 | Unit | `test_study_design_merge.py` | Workspace study_design deep merge |
 | Unit | `test_project_admin.py` | `project_admin` row ↔ API camelCase |
@@ -67,7 +68,7 @@ pytest -m "not integration"
 
 ## Frontend (`apps/web/`)
 
-**Vitest** (`npm test` in `apps/web`): `columnStats`, `analysisRun`, upload guard, registry, OLS fixture, script templates (including `.gitignore` patterns). Fixtures in `fixtures/analysis/`.
+**Vitest** (`npm test` in `apps/web`): `columnStats`, `analysisRun`, upload guard, registry, OLS fixture, script templates (including `.gitignore` patterns). Fixtures in `fixtures/analysis/`. Data loading: server prefetch + TanStack hydrate, documented in [DATA_FETCHING.md](DATA_FETCHING.md).
 
 CI today: `npm ci`, `npm test`, `npm run build` (see `.github/workflows/test.yml`). Keep `package-lock.json` in sync with `package.json` (includes `@playwright/test` for `npm run test:e2e`).
 

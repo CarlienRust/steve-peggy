@@ -1382,15 +1382,22 @@ async def create_calendar_event(user_id: str, fields: dict) -> dict:
         fields.get("source_id"),
         fields.get("recurrence") or "none",
         _as_datetime(fields.get("recurrence_until")),
+        json.dumps(fields.get("recurrence_exceptions") or []),
     )
     async with pool.acquire() as conn:
+        try:
+            await conn.execute(
+                "ALTER TABLE user_calendar_events ADD COLUMN IF NOT EXISTS recurrence_exceptions JSONB NOT NULL DEFAULT '[]'::jsonb"
+            )
+        except Exception:
+            pass
         try:
             row = await conn.fetchrow(
                 """INSERT INTO user_calendar_events
                    (user_id, workspace_id, title, kind, starts_at, ends_at, notes,
-                    source_type, source_id, recurrence, recurrence_until, updated_at)
+                    source_type, source_id, recurrence, recurrence_until, recurrence_exceptions, updated_at)
                    VALUES ($1::uuid, $2::uuid, $3, $4, $5::timestamptz, $6::timestamptz,
-                           $7, $8, $9, $10, $11::timestamptz, NOW())
+                           $7, $8, $9, $10, $11::timestamptz, $12::jsonb, NOW())
                    RETURNING *""",
                 *args,
             )
@@ -1431,6 +1438,7 @@ async def update_calendar_event(user_id: str, event_id: str, fields: dict) -> di
         "source_id",
         "recurrence",
         "recurrence_until",
+        "recurrence_exceptions",
     }
     updates = {k: v for k, v in fields.items() if k in allowed}
     if not updates:
@@ -1450,10 +1458,14 @@ async def update_calendar_event(user_id: str, event_id: str, fields: dict) -> di
             set_parts.append(f"{key} = ${i}::timestamptz")
         elif key == "workspace_id":
             set_parts.append(f"{key} = ${i}::uuid")
+        elif key == "recurrence_exceptions":
+            set_parts.append(f"{key} = ${i}::jsonb")
         else:
             set_parts.append(f"{key} = ${i}")
         if key in ("starts_at", "ends_at", "recurrence_until"):
             values.append(_as_datetime(val))
+        elif key == "recurrence_exceptions":
+            values.append(json.dumps(val if val is not None else []))
         else:
             values.append(val)
         i += 1

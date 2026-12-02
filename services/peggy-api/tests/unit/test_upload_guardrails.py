@@ -78,6 +78,12 @@ def test_get_bytes_falls_back_to_supabase_when_local_missing(tmp_path, monkeypat
     assert data == b"from-sb"
 
 
+def test_normalize_strips_bucket_prefix(monkeypatch):
+    monkeypatch.setattr(config, "STORAGE_BUCKET", "peggy-uploads")
+    assert file_store._normalize_object_path("peggy-uploads/w1/brief.pdf") == "w1/brief.pdf"
+    assert file_store._normalize_object_path("w1/brief.pdf") == "w1/brief.pdf"
+
+
 def test_literature_lookup_includes_filename_only_path():
     paper = {
         "id": 9,

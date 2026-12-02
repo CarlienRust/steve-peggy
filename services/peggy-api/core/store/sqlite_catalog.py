@@ -412,6 +412,10 @@ async def _migrate_user_calendar_events(db: aiosqlite.Connection) -> None:
         await db.execute("ALTER TABLE user_calendar_events ADD COLUMN recurrence_until TEXT")
     except Exception:
         pass
+    try:
+        await db.execute("ALTER TABLE user_calendar_events ADD COLUMN recurrence_exceptions TEXT NOT NULL DEFAULT '[]'")
+    except Exception:
+        pass
 
 
 async def _migrate_lab_book_entries(db: aiosqlite.Connection) -> None:
@@ -1884,8 +1888,9 @@ async def create_calendar_event(user_id: str, fields: dict) -> dict:
         await db.execute(
             """INSERT INTO user_calendar_events
                (id, user_id, workspace_id, title, kind, starts_at, ends_at, notes,
-                source_type, source_id, recurrence, recurrence_until, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                source_type, source_id, recurrence, recurrence_until, recurrence_exceptions,
+                created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 event_id,
                 user_id,
@@ -1899,6 +1904,7 @@ async def create_calendar_event(user_id: str, fields: dict) -> dict:
                 fields.get("source_id"),
                 fields.get("recurrence") or "none",
                 fields.get("recurrence_until"),
+                json.dumps(fields.get("recurrence_exceptions") or []),
                 now,
                 now,
             ),
@@ -1924,8 +1930,11 @@ async def update_calendar_event(user_id: str, event_id: str, fields: dict) -> di
         "source_id",
         "recurrence",
         "recurrence_until",
+        "recurrence_exceptions",
     }
     updates = {k: v for k, v in fields.items() if k in allowed}
+    if "recurrence_exceptions" in updates and not isinstance(updates["recurrence_exceptions"], str):
+        updates["recurrence_exceptions"] = json.dumps(updates["recurrence_exceptions"] or [])
     if not updates:
         async with aiosqlite.connect(config.SQLITE_DB) as db:
             db.row_factory = aiosqlite.Row

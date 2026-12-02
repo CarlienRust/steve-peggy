@@ -14,7 +14,7 @@ export function DatasetValidationSkip({
   return (
     <FormControlLabel
       control={<Checkbox checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />}
-      label="Dataset validation not required"
+      label="Skip validation"
     />
   );
 }

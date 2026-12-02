@@ -1,5 +1,10 @@
 import { OutputsFeature } from "@/features/outputs/OutputsFeature";
+import { PrefetchBoundary } from "@/components/PrefetchBoundary";
 
 export default function OutputsRoute() {
-  return <OutputsFeature />;
+  return (
+    <PrefetchBoundary>
+      <OutputsFeature />
+    </PrefetchBoundary>
+  );
 }
