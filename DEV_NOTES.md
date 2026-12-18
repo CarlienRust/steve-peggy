@@ -257,6 +257,13 @@ Caused by:
 3) Still getting "Original file not stored" for anywhere pdf of uploaded corpus needs to be displayed. Need to fetch from storage bucket on Supabase where it 100% is located and present. 
 4) Calendar - must be able to delete/edit on entry in a series
 
+## Batch 29
+We need to hone or fill gaps in platform - tighten. 
+1) Focus for Analysis tool at the moment is just to guide, which methods fits study design/analysis plan/data, suggest tools and database to use, starter scripts, job scripts for cluster (Focus R, Python, SPSS, Excel). We can keep Descriptive analysis as is. 
+2) Audit logs for everything - what is given to AI, what is saved/kept
+3) Study Desgin/methods and analysis plan: Need to calculate power of study based on cohort/data info provided, or at least guide user to calculate
+4) On Supabase - storage: peggy-uploads/platform bucket (already created) where we will store info or corpus that will create a base for general research practice, tools and context for Peggy to start from and reference to better understand human research, ethics, statistically significance, terminology, power, omics, research steps and desgin, and clinical relevance. AI must be able to get to the point without over complicating or confusing researchers as this is field specific and not for general/average human. 
+5) Settings/Security: Preference for what remains in browser/localstorage (after tab close gone) or must be stored on server - manage own risk with data related to results and participants/samples. Corpus uploaded files must always be server side and retrievable after opening new tab or app after close, same with admin documentations. 
 
 ## FUTURE:
 
@@ -268,9 +275,12 @@ In research groups, there might already be specific SOPs or published methods th
 Meeting scheduler/Doodle
 Invite collaborators/share project with other user
 Link invited supervisor/collaborator to specific objective/task/aim 
+Check if corpus articles might have been retracted, whether access to abstract or full-text
 
+Vault, Cron on Supabase
+storage: peggy-uploads/platform -> articles and copus for core info/data source and context for the entire platform.
 
-
+Help identify possible journals for publication + APC
 
 **Descriptives (bottom buttons)**
 
