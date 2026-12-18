@@ -1,7 +1,12 @@
+const path = require("path");
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
   transpilePackages: ["@irbisadm/statfmt"],
+  turbopack: {
+    root: path.join(__dirname),
+  },
   async redirects() {
     return [
       { source: "/gaps", destination: "/validate/gap-analysis", permanent: true },

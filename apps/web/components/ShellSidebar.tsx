@@ -58,7 +58,9 @@ export function ShellNavLinkRow({
   if (!tooltip) return row;
   return (
     <Tooltip title={tooltip} placement="right" enterDelay={400}>
-      {row}
+      <Box component="span" sx={{ display: "block" }}>
+        {row}
+      </Box>
     </Tooltip>
   );
 }

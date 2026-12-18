@@ -226,14 +226,14 @@ Migration: `009_objective_links.sql` adds the `objective_links` column. See [DAT
 - **Profile menu** — name at the bottom of the sidebar: Update profile, Settings (`/setup/checks`), **Peggy AI settings** (project Strict/Standard, provider + optional own API key, daily cap, training opt-out, optional TOTP). Switch project and Help sit below the menu. `WorkspaceProvider` wraps HomeAppShell and AppShell so that dialog works on setup and home, not only inside a project.
 - **Section tabs** — Study Design and Results use `SectionGroupLayout` (section eyebrow + `SectionSubNav` tabs). Sidebar child links for those groups stay collapsed on sub-routes so tabs are the primary wayfinding.
 - **Page surfaces** — Inner routes use `PageSection` (single bordered panel) and `PageHeader` with `compact` under section layouts; top-level pages (Dashboard, Corpus, Chat) keep full headers.
-- **Desktop only** — AppShell and HomeAppShell are the desktop layout. Below the `md` breakpoint (900px) a full-screen message says Peggy is built for desktop web. There is no mobile chrome.
+- **Desktop only** — AppShell and HomeAppShell are the desktop layout. Below the `md` breakpoint (900px) a full-screen message says Peggy is built for desktop web. There is no mobile chrome. MUI styles are inserted via `MuiEmotionCache` so server and client class names match.
 - **Data loading** — Catalog and study design are loaded through peggy-api (JWT). Supabase SSR supplies the session cookie only. Authenticated pages server-prefetch into TanStack Query (`PrefetchBoundary`). See [DATA_FETCHING.md](DATA_FETCHING.md).
 - **Data safety** — `DataSafetyBanner` on Samples & datasets only (de-identified cohort text and optional uploads).
 - **Study design save** — each section has a Save button. It stays disabled when that section matches the stored row. Edits stay in the form until Save. Uploaded PDFs are linked on Save and do not replace typed fields.
 - **Methods + analysis review** — Review on either planner sends both pasted plans (plus steps) as one protocol. Gaps already covered in the other plan should not be listed. The same `lastResult` is stored on both sections.
 - **Analysis tool last results** — `analysisTool` may include `lastRunSummary`, `lastRegression`, and aggregates. Rows stay in IndexedDB and are cleared when the project is deleted in the browser. Functions live in `apps/web/lib/analysis/functions/` (copies under `config/analysis/`).
 
-Protected routes require Supabase session (middleware). All API routes except `/health` require Bearer JWT when `AUTH_REQUIRED=true`.
+Protected routes require Supabase session (`apps/web/proxy.ts`). All API routes except `/health` require Bearer JWT when `AUTH_REQUIRED=true`.
 
 ## Deployment
 

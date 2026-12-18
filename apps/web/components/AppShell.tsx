@@ -99,7 +99,9 @@ function NavLinkRow({
   if (!tooltip) return row;
   return (
     <Tooltip title={tooltip} placement="right" enterDelay={400}>
-      {row}
+      <Box component="span" sx={{ display: "block" }}>
+        {row}
+      </Box>
     </Tooltip>
   );
 }
@@ -173,11 +175,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           minHeight: "100vh",
           pl: `${SIDEBAR_W}px`,
           pr: askOpen ? `${ASK_PEGGY_DRAWER_W + DESKTOP_RIGHT_GUTTER}px` : 0,
-          animation: "peggyFadeIn 600ms cubic-bezier(0.16, 1, 0.3, 1) both",
-          "@keyframes peggyFadeIn": {
-            from: { opacity: 0, transform: "translateY(8px)" },
-            to: { opacity: 1, transform: "translateY(0)" },
-          },
         }}
       >
         <Box

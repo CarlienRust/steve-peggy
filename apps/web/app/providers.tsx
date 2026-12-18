@@ -3,6 +3,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { CssBaseline, ThemeProvider } from "@mui/material";
 import { ReactNode, useEffect, useMemo, useState } from "react";
+import { MuiEmotionCache } from "@/components/MuiEmotionCache";
 import { createPeggyTheme } from "@/theme/peggyTheme";
 import { AuthSessionBridge } from "@/lib/authContext";
 import { makeQueryClient } from "@/lib/queryClient";
@@ -22,10 +23,12 @@ export function Providers({
 
   return (
     <QueryClientProvider client={client}>
-      <ThemeProvider theme={theme}>
-        <CssBaseline />
-        <AuthSessionBridge initialUserId={initialUserId}>{children}</AuthSessionBridge>
-      </ThemeProvider>
+      <MuiEmotionCache>
+        <ThemeProvider theme={theme}>
+          <CssBaseline />
+          <AuthSessionBridge initialUserId={initialUserId}>{children}</AuthSessionBridge>
+        </ThemeProvider>
+      </MuiEmotionCache>
     </QueryClientProvider>
   );
 }

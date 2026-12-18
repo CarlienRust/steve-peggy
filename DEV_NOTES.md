@@ -251,6 +251,13 @@ Hands-on: PubMed | KEGG | HMDB | gutMGene | NCBI SRA | Google Colab | MetaPhlAn 
 Caused by:
     Syntax Error
 
+## Batch 28: 
+1) Validate/Validate dataset: Add checkbox here so user can indicae dataset don't need to be validated - per dataset uploaded
+2) Extraction still not working -> say file not found -> needs to be server side so it can access the storage bucket.
+3) Still getting "Original file not stored" for anywhere pdf of uploaded corpus needs to be displayed. Need to fetch from storage bucket on Supabase where it 100% is located and present. 
+4) Calendar - must be able to delete/edit on entry in a series
+
+
 ## FUTURE:
 
 **Still open:**

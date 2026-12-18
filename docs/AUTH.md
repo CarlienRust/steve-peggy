@@ -26,7 +26,7 @@ sequenceDiagram
 
 | Layer | Status |
 |-------|--------|
-| Supabase email magic link | Next.js `/login`, `/auth/callback`, `middleware.ts` |
+| Supabase email magic link | Next.js `/login`, `/auth/callback`, `proxy.ts` |
 | Supabase email + password | `/login` — password or magic link; register with password |
 | Password reset | `/login/forgot-password` → email link → `/auth/update-password` |
 | Optional TOTP MFA | Peggy AI settings → Add authenticator app. If a factor exists, password sign-in and magic-link callback require an aal2 code (`/login?mfa=1`). Enable MFA in Supabase: Authentication → MFA. Solo/`AUTH_REQUIRED=false` skips this. |
@@ -101,7 +101,7 @@ When `AUTH_REQUIRED=false` (default in pytest), the API uses a fixed `dev-user` 
 apps/web/
   lib/supabase/client.ts
   lib/supabase/server.ts
-  middleware.ts
+  proxy.ts
   app/login/page.tsx
   app/login/forgot-password/page.tsx
   app/auth/callback/route.ts

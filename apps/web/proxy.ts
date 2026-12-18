@@ -19,7 +19,7 @@ const WORKSPACE_ROUTES = [
 ];
 const PROJECTS_HOME = "/";
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   if (isAuthOptional()) {
     return NextResponse.next({ request });
   }
