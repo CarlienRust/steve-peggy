@@ -170,19 +170,18 @@ async def _upload_pdf_storage_only(
                 proposed["doi"] = doi
     except Exception:
         logger.debug("storage-only pdf text skim failed", exc_info=True)
-    try:
-        record = await catalog.record_paper(
-            user_id,
-            "",
-            proposed.get("doi", "") or "",
-            title,
-            proposed.get("authors", "") or "",
-            str(proposed.get("year", "") or ""),
-            source_type,
-            workspace_id=workspace_id,
-        )
-    except DuplicateDocumentError as e:
-        paper_id = e.paper_id
+    record = await catalog.record_paper(
+        user_id,
+        "",
+        proposed.get("doi", "") or "",
+        title,
+        proposed.get("authors", "") or "",
+        str(proposed.get("year", "") or ""),
+        source_type,
+        workspace_id=workspace_id,
+    )
+    if record.get("status") == "duplicate":
+        paper_id = record["paper_id"]
         await _persist_upload_bytes(
             user_id=user_id,
             workspace_id=workspace_id,
