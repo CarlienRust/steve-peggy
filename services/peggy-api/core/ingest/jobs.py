@@ -145,6 +145,73 @@ async def _persist_upload_bytes(
         raise RuntimeError(f"Could not save storage_key on paper {paper_id}")
 
 
+async def _upload_pdf_storage_only(
+    raw: bytes,
+    filename: str | None,
+    content_type: str | None,
+    title: str,
+    source_type: str,
+    user_id: str,
+    workspace_id: str | None,
+) -> dict:
+    """Store PDF bytes only. No LLM. No Qdrant until search/RAG."""
+    doc_id = filename or title
+    proposed: dict = {}
+    abstract = ""
+    try:
+        text, _pages = extract_text_from_pdf(raw)
+        if text.strip():
+            abstract = text[:12000]
+            from core.ingest.doi_pdf import doi_from_first_page, lookup_openalex_doi
+
+            doi = doi_from_first_page(text)
+            if doi:
+                proposed = await lookup_openalex_doi(doi)
+                proposed["doi"] = doi
+    except Exception:
+        logger.debug("storage-only pdf text skim failed", exc_info=True)
+    try:
+        record = await catalog.record_paper(
+            user_id,
+            "",
+            proposed.get("doi", "") or "",
+            title,
+            proposed.get("authors", "") or "",
+            str(proposed.get("year", "") or ""),
+            source_type,
+            workspace_id=workspace_id,
+        )
+    except DuplicateDocumentError as e:
+        paper_id = e.paper_id
+        await _persist_upload_bytes(
+            user_id=user_id,
+            workspace_id=workspace_id,
+            paper_id=paper_id,
+            filename=filename,
+            content_type=content_type,
+            raw=raw,
+            source_type=source_type,
+        )
+        return {"chunks": 0, "paper_id": paper_id, "status": "updated", "proposed": proposed}
+    paper_id = record["paper_id"]
+    await _persist_upload_bytes(
+        user_id=user_id,
+        workspace_id=workspace_id,
+        paper_id=paper_id,
+        filename=filename,
+        content_type=content_type,
+        raw=raw,
+        source_type=source_type,
+    )
+    patch: dict = {"full_text": True}
+    if abstract:
+        patch["abstract"] = abstract
+    if proposed.get("doi"):
+        patch["doi"] = proposed["doi"]
+    await catalog.update_paper(user_id, paper_id, patch)
+    return {"chunks": 0, "paper_id": paper_id, "status": "created", "proposed": proposed}
+
+
 async def ingest_upload_bytes(
     raw: bytes,
     filename: str | None,
@@ -171,21 +238,15 @@ async def ingest_upload_bytes(
             source_type=source_type,
         )
         return {"chunks": 0, "paper_id": paper_id, "status": "created"}
+    if is_pdf(filename, content_type) and source_type in ("literature", "ethics_documents"):
+        return await _upload_pdf_storage_only(
+            raw, filename, content_type, title, source_type, user_id, workspace_id
+        )
     if is_pdf(filename, content_type):
         try:
             text, pages = extract_text_from_pdf(raw)
         except Exception as e:
             raise ValueError(f"PDF extraction failed: {e}") from e
-        if not text.strip():
-            try:
-                from core.llm.provider import get_llm
-
-                llm = await get_llm()
-                gemini_text = await llm.complete_pdf(raw)
-                if gemini_text.strip():
-                    text, pages = gemini_text, max(pages, 1)
-            except Exception:
-                logger.exception("Gemini PDF extract failed")
         if not text.strip():
             raise ValueError("No extractable text in PDF (scanned pages may need OCR later)")
         from core.ingest.doi_pdf import doi_from_first_page, lookup_openalex_doi

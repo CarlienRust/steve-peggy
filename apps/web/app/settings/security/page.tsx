@@ -1,5 +1,5 @@
-import { SecuritySettingsFeature } from "@/features/settings/SecuritySettingsFeature";
+import { redirect } from "next/navigation";
 
-export default function SecuritySettingsPage() {
-  return <SecuritySettingsFeature />;
+export default function SecurityRedirectPage() {
+  redirect("/settings");
 }

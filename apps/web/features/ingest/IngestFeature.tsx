@@ -268,8 +268,15 @@ export function IngestForm({
     <Stack spacing={3}>
       {limits && (
         <Typography variant="caption" color="text.secondary" sx={monoSx}>
-          Limits: {limits.max_pmids_per_ingest} IDs/ingest ·{" "}
-          {Math.round(limits.max_upload_bytes / (1024 * 1024))} MB upload · {limits.max_papers_per_user} papers max
+          {variant === "literature" && tab === 0
+            ? `PubMed: ${limits.max_pmids_per_ingest} IDs per run · ${limits.rate_limits_per_hour?.ingest ?? 20}/hour`
+            : null}
+          {variant === "literature" && tab !== 0
+            ? `PDF: ${Math.round(limits.max_upload_bytes / (1024 * 1024))} MB per file · ${limits.max_papers_per_user} papers max · stored only until search`
+            : null}
+          {variant === "findings"
+            ? `Upload: ${Math.round(limits.max_upload_bytes / (1024 * 1024))} MB · ${limits.max_papers_per_user} papers max`
+            : null}
         </Typography>
       )}
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ borderBottom: 1, borderColor: "divider" }}>

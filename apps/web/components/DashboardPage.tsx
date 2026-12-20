@@ -191,7 +191,7 @@ export function DashboardPage() {
           severity="warning"
           sx={{ mb: 3, alignItems: "flex-start" }}
           action={
-            <Button size="small" variant="outlined" sx={{ mt: 0.25 }} onClick={() => (window.location.href = "/setup/checks")}>
+            <Button size="small" variant="outlined" sx={{ mt: 0.25 }} onClick={() => (window.location.href = "/settings?tab=setup")}>
               Setup check
             </Button>
           }

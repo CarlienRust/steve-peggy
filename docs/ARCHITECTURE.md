@@ -54,7 +54,7 @@ Agent session memory uses catalog tables (`agent_sessions`, `agent_messages`) sc
 
 Embeddings: `sentence-transformers` or hash locally; hosted Gemini (`EMBEDDING_BACKEND=gemini`, `text-embedding-004`, 768-d) uses **versioned** Qdrant collection names (`peggy_literature__text_embedding_004_768`). Hash on Render is the env default and is **not** semantic. Search uses `query_points` (Qdrant client ≥1.16). All vector ops filter by `user_id` and `workspace_id`. Chat, agent, compare, and gap search also filter `source_type` to `literature` and `own_findings`, omit retracted points, and honor workspace `settings.peer_reviewed_only` (default true). **Sample dataset files are never upserted** into these collections. Project-text embed/LLM calls go through `core/safety/policy.py`.
 
-Original PDF/CSV/SAV/HTML bytes live in `UPLOAD_DIR` locally. On hosted (`DATABASE_URL` set), upload **requires** `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` and writes private bucket `peggy-uploads` (`sb:` keys). Preview on disk is cache only; `GET /corpus/{id}/file` and extraction (`load_paper_text`) read Storage on the API (service role), including nested prefixes and older `local:` keys. Object paths: `platform/{slug}` (practice library, API service role); `{user_id}/{workspace_id}/corpus/` (literature); `…/admin/` (ethics, project admin); `…/study_docs/` (sample datasets and results). Legacy `{workspace_id}/` keys migrate on read. Analysis **Analysis** tab is guidance and export scripts only (no in-browser OLS). Gap analysis always includes PubMed/web discover; corpus full text merges when present. Literature extraction is manual field logging (auto job UI disabled). **Security** (`/settings/security`): table storage preference and metadata-only `ai_event_log` (`GET /account/ai-events`). Profile menu: **Setup check** and **Security**. `GET /health` `storage` is false when hosted credentials are missing.
+Original PDF/CSV/SAV/HTML bytes live in `UPLOAD_DIR` locally. On hosted (`DATABASE_URL` set), upload **requires** `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` and writes private bucket `peggy-uploads` (`sb:` keys). Preview on disk is cache only; `GET /corpus/{id}/file` and extraction (`load_paper_text`) read Storage on the API (service role), including nested prefixes and older `local:` keys. Object paths: `platform/{slug}` (practice library, API service role); `{user_id}/{workspace_id}/corpus/` (literature); `…/admin/` (ethics, project admin); `…/study_docs/` (sample datasets and results). Legacy `{workspace_id}/` keys migrate on read. Analysis **Analysis** tab is guidance and export scripts only (no in-browser OLS). Gap analysis always includes PubMed/web discover; corpus full text merges when present. Literature extraction is manual field logging (auto job UI disabled). **Literature/ethics PDF upload** stores bytes in Storage and catalog metadata only (no LLM, no Qdrant on upload). Chunk/embed runs lazily when workflows search the corpus (`core/ingest/lazy_index.py`). **Settings** (`/settings`): **Security** (storage preference, metadata-only `ai_event_log` via `GET /account/ai-events`) and **Setup check** tabs. Profile menu: **Settings** only. `GET /health` `storage` is false when hosted credentials are missing.
 
 ## LLM providers
 
@@ -63,7 +63,7 @@ Original PDF/CSV/SAV/HTML bytes live in `UPLOAD_DIR` locally. On hosted (`DATABA
 | `ollama` | Local dev (free) |
 | `gemini` | Render deploy — Google AI Studio free tier |
 
-Factory: `core/llm/provider.py` · Health: `GET /health` (`llm_reachable`, `embeddings`). Gemini retries high-demand responses on fallback Flash models. Empty PDF text on upload can call Gemini multimodal extract. Methods Plan and Proposal UI render markdown via `FormattedText` (no raw `*` dump).
+Factory: `core/llm/provider.py` · Health: `GET /health` (`llm_reachable`, `embeddings`). Gemini retries high-demand responses on fallback Flash models. Multimodal PDF extract applies to non-corpus uploads (e.g. own findings) when local text extraction is empty. Methods Plan and Proposal UI render markdown via `FormattedText` (no raw `*` dump).
 
 ## API overview
 
@@ -73,7 +73,7 @@ Factory: `core/llm/provider.py` · Health: `GET /health` (`llm_reachable`, `embe
 |----------|---------|
 | `POST /ingest/pubmed` | PMID / DOI / search → background job (`ingested` + `skipped` duplicates) |
 | `GET /ingest/jobs/{id}` | Poll job status |
-| `POST /ingest/upload` | PDF, HTML (text only), or plain text (`source_type` form field) |
+| `POST /ingest/upload` | PDF, HTML, or text (`source_type` form field). Literature/ethics PDF: Storage + catalog only; not counted against ingest hourly rate |
 | `POST /ingest/findings` | Own-findings narrative JSON |
 | `GET /discover/suggestions` | Discovery topic chips (workspace aim, profile, corpus TF-IDF) |
 | `POST /discover` | Literature discovery (PubMed + Europe PMC + OpenAlex, read-only) |

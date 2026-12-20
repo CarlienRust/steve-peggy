@@ -22,7 +22,10 @@ def _peer_reviewed_only(ws: dict | None) -> bool:
     return True
 
 
-def _search(query: str, *, source_types, user_id: str, workspace_id: str, ws: dict | None = None, peer: bool | None = None):
+async def _search(query: str, *, source_types, user_id: str, workspace_id: str, ws: dict | None = None, peer: bool | None = None):
+    from core.ingest.lazy_index import ensure_workspace_corpus_indexed
+
+    await ensure_workspace_corpus_indexed(user_id, workspace_id, source_types=source_types)
     only = _peer_reviewed_only(ws) if peer is None else peer
     return qdrant_store.search(
         query,
@@ -140,7 +143,7 @@ async def grounded_chat(
         from core.safety.policy import CLASS_B, set_policy_context
 
         set_policy_context(privacy_mode=ws.get("privacy_mode"), data_classes=[CLASS_B], user_id=user_id)
-    sources = _search(query, source_types=source_types, user_id=user_id, workspace_id=workspace_id, ws=ws, peer=False)
+    sources = await _search(query, source_types=source_types, user_id=user_id, workspace_id=workspace_id, ws=ws, peer=False)
     sources = await _with_live_peer_sources(query, sources, user_id=user_id, workspace_id=workspace_id, ws=ws)
     llm = await get_llm()
     system = prompts.build_system_prompt()
@@ -275,7 +278,7 @@ async def run_gap_analysis(
         evidence_basis = "abstracts"
     else:
         ws_gap = await catalog.get_workspace(user_id, workspace_id) if workspace_id else None
-        corpus_sources = _search(
+        corpus_sources = await _search(
             query, source_types=st, user_id=user_id, workspace_id=workspace_id, ws=ws_gap, peer=False
         )
         sources = _merge_source_lists(disc_sources, corpus_sources)
@@ -336,7 +339,7 @@ async def run_validate_aim(user_id: str, workspace_id: str) -> dict:
     extra = [str(a.get("text") or "") for a in specifics]
     search_query = "\n".join([search_query, *extra, *objectives])
 
-    sources = _search(
+    sources = await _search(
         search_query, source_types=["literature"], user_id=user_id, workspace_id=workspace_id, ws=ws, peer=True
     )
     sources = await _with_live_peer_sources(
@@ -389,7 +392,7 @@ async def run_compare(
         raise ValueError("workspace_id is required")
     try:
         ws_c = await catalog.get_workspace(user_id, workspace_id)
-        sources = _search(finding, source_types=st, user_id=user_id, workspace_id=workspace_id, ws=ws_c, peer=True)
+        sources = await _search(finding, source_types=st, user_id=user_id, workspace_id=workspace_id, ws=ws_c, peer=True)
     except Exception:
         logger.exception("compare Qdrant search failed")
         sources = []
@@ -567,7 +570,7 @@ async def run_methods_plan(
     ctx = _workspace_context(ws, sd)
     constraints = f"Budget: {budget or 'not specified'}\nPreferred tools: {tools or 'not specified'}"
     query = ws.get("aim") or ws.get("title") or "study methods"
-    sources = _search(
+    sources = await _search(
         query, source_types=source_types or ["literature"], user_id=user_id, workspace_id=workspace_id, ws=ws, peer=True
     )
     sources = await _with_live_peer_sources(query, sources, user_id=user_id, workspace_id=workspace_id, ws=ws)
@@ -644,7 +647,7 @@ async def run_analysis_plan(
         f"Sensitivity / ad hoc tests: {adhoc or 'not specified'}"
     )
     query = f"{ws.get('aim', '')} statistical analysis methods"
-    sources = _search(
+    sources = await _search(
         query, source_types=source_types or ["literature"], user_id=user_id, workspace_id=workspace_id, ws=ws, peer=True
     )
     sources = await _with_live_peer_sources(query, sources, user_id=user_id, workspace_id=workspace_id, ws=ws)
@@ -713,7 +716,7 @@ async def run_proposal(
         assert_no_phi(focus_notes, label="Proposal notes")
     ctx = _workspace_context(ws, sd)
     query = ws.get("aim") or ws.get("title") or "research proposal"
-    sources = _search(
+    sources = await _search(
         query, source_types=source_types or ["literature"], user_id=user_id, workspace_id=workspace_id, ws=ws, peer=True
     )
     llm = await get_llm()

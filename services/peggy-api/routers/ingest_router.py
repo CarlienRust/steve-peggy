@@ -137,7 +137,6 @@ async def upload_document(
 ):
     if source_type not in ALLOWED_UPLOAD_SOURCE_TYPES:
         raise HTTPException(400, f"Invalid source_type. Allowed: {', '.join(sorted(ALLOWED_UPLOAD_SOURCE_TYPES))}")
-    await enforce_user_rate(user.id, "ingest", config.RATE_LIMIT_INGEST_PER_HOUR)
     await enforce_paper_quota(user.id)
     raw = await file.read()
     enforce_upload_size(len(raw))

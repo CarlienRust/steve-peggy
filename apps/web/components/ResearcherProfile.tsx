@@ -107,24 +107,13 @@ export function ResearcherProfile({ variant = "project" }: ResearcherProfileProp
           <MenuItem
             onClick={() => {
               setMenuAnchor(null);
-              router.push("/setup/checks");
+              router.push("/settings");
             }}
           >
             <ListItemIcon>
               <SettingsOutlinedIcon fontSize="small" />
             </ListItemIcon>
-            Setup check
-          </MenuItem>
-          <MenuItem
-            onClick={() => {
-              setMenuAnchor(null);
-              router.push("/settings/security");
-            }}
-          >
-            <ListItemIcon>
-              <SettingsOutlinedIcon fontSize="small" />
-            </ListItemIcon>
-            Security
+            Settings
           </MenuItem>
           <MenuItem
             onClick={() => {
@@ -218,24 +207,13 @@ export function ResearcherProfile({ variant = "project" }: ResearcherProfileProp
           <MenuItem
             onClick={() => {
               setMenuAnchor(null);
-              router.push("/setup/checks");
+              router.push("/settings");
             }}
           >
             <ListItemIcon>
               <SettingsOutlinedIcon fontSize="small" />
             </ListItemIcon>
-            Setup check
-          </MenuItem>
-          <MenuItem
-            onClick={() => {
-              setMenuAnchor(null);
-              router.push("/settings/security");
-            }}
-          >
-            <ListItemIcon>
-              <SettingsOutlinedIcon fontSize="small" />
-            </ListItemIcon>
-            Security
+            Settings
           </MenuItem>
           <MenuItem
             onClick={() => {

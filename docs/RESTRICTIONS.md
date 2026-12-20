@@ -17,7 +17,7 @@ All limits are configurable via environment variables (defaults below). The API 
 | Agent tool steps | 5 | `MAX_AGENT_STEPS` | truncated at cap |
 | Chat requests / hour / user | 30 | `RATE_LIMIT_CHAT_PER_HOUR` | 429 |
 | Agent runs / hour / user | 15 | `RATE_LIMIT_AGENT_PER_HOUR` | 429 |
-| Ingest ops / hour / user | 20 | `RATE_LIMIT_INGEST_PER_HOUR` | 429 |
+| PubMed/findings ingest ops / hour / user | 20 | `RATE_LIMIT_INGEST_PER_HOUR` | 429 (`POST /ingest/upload` excluded) |
 | Discover / hour / user | 20 | `RATE_LIMIT_DISCOVER_PER_HOUR` | 429 |
 | Workflow (gap/compare/etc.) / hour | 15 | `RATE_LIMIT_WORKFLOW_PER_HOUR` | 429 |
 
