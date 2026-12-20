@@ -24,6 +24,7 @@ type Step = {
     superseded?: boolean;
     supersededReason?: string;
     supersededCite?: string;
+    reference_databases?: string[];
   };
 };
 
@@ -53,7 +54,7 @@ export function AnalysisRoutePanel({
   const databases = Array.from(
     new Set(
       steps.flatMap((s) => {
-        const fromFeas = (s.feasibility_json?.reference_databases as string[] | undefined) ?? [];
+        const fromFeas = s.feasibility_json?.reference_databases ?? [];
         return [...(s.reference_databases ?? []), ...fromFeas];
       }).filter(Boolean)
     )
