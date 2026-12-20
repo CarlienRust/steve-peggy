@@ -10,6 +10,37 @@ from core.analysis_catalog import catalog_tools, plan_fingerprint
 from core.store import catalog
 
 
+def _step_tool_score(step_title: str, tool: dict) -> int:
+    title = step_title.lower()
+    score = 0
+    for needle in _tool_needles(tool):
+        if needle and needle in title:
+            score += 12
+        for word in title.replace("/", " ").split():
+            if len(word) > 3 and needle and word in needle:
+                score += 2
+    purpose = str(tool.get("purpose") or "").lower()
+    for word in title.replace("/", " ").split():
+        if len(word) > 4 and word in purpose:
+            score += 1
+    return score
+
+
+def _reference_databases(extractions: list[dict]) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for row in extractions:
+        field = str(row.get("field") or "").lower()
+        if "database" not in field and "registry" not in field:
+            continue
+        val = str(row.get("value") or "").strip()
+        if not val or val.lower() in seen:
+            continue
+        seen.add(val.lower())
+        out.append(val[:120])
+    return out[:12]
+
+
 def _tool_needles(tool: dict) -> list[str]:
     names = [str(tool.get("id") or ""), str(tool.get("label") or "")]
     names.extend(str(a) for a in (tool.get("aliases") or []))
@@ -81,6 +112,8 @@ async def build_analysis_route(user_id: str, workspace_id: str, function_id: str
 
     await scan_tool_mentions(user_id, workspace_id)
     mentions = await catalog.list_tool_mentions(user_id, workspace_id)
+    extractions = await catalog.list_extractions(user_id, workspace_id)
+    ref_databases = _reference_databases(extractions)
     papers = await catalog.list_papers(user_id, workspace_id=workspace_id)
     paper_by_id = {int(p["id"]): p for p in papers if p.get("id") is not None}
 
@@ -126,20 +159,30 @@ async def build_analysis_route(user_id: str, workspace_id: str, function_id: str
 
     plan_steps = plan.get("steps") or []
     steps_out: list[dict] = []
-    ranked = sorted(
-        tools,
-        key=lambda t: counts_for(str(t["id"]))["evidence_peer_count"],
-        reverse=True,
-    )
+    def rank_for_step(step_title: str) -> list[dict]:
+        return sorted(
+            tools,
+            key=lambda t: (
+                _step_tool_score(step_title, t),
+                counts_for(str(t["id"]))["evidence_peer_count"],
+            ),
+            reverse=True,
+        )
+
+    ranked = rank_for_step("")
     for i, pstep in enumerate(plan_steps):
         if isinstance(pstep, str):
             pstep = {"id": None, "title": pstep, "objectiveIds": []}
         if not isinstance(pstep, dict):
             continue
-        chosen = ranked[0] if ranked else None
-        alts = [str(t["id"]) for t in ranked[1:3]]
+        step_title = str(pstep.get("title") or "")
+        step_ranked = rank_for_step(step_title) if step_title else ranked
+        chosen = step_ranked[0] if step_ranked else None
+        alts = [str(t["id"]) for t in step_ranked[1:3]]
         counts = counts_for(str(chosen["id"])) if chosen else {}
         feas = feasibility_for_tool(chosen, profile) if chosen else {}
+        if ref_databases:
+            feas = {**feas, "reference_databases": ref_databases}
         steps_out.append(
             {
                 "plan_step_id": pstep.get("id"),
@@ -163,7 +206,10 @@ async def build_analysis_route(user_id: str, workspace_id: str, function_id: str
                 "chosen_tool_id": str(chosen["id"]),
                 "alternative_tool_ids": [str(t["id"]) for t in ranked[1:3]],
                 **counts_for(str(chosen["id"])),
-                "feasibility_json": feasibility_for_tool(chosen, profile),
+                "feasibility_json": {
+                    **feasibility_for_tool(chosen, profile),
+                    **({"reference_databases": ref_databases} if ref_databases else {}),
+                },
             }
         )
 

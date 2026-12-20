@@ -15,6 +15,7 @@ type Step = {
   evidence_year_min?: number;
   evidence_year_max?: number;
   run_path?: string;
+  reference_databases?: string[];
   feasibility_json?: {
     python?: boolean | null;
     r?: boolean | null;
@@ -49,6 +50,14 @@ export function AnalysisRoutePanel({
     | null
     | undefined;
   const steps = (route?.steps as Step[]) || [];
+  const databases = Array.from(
+    new Set(
+      steps.flatMap((s) => {
+        const fromFeas = (s.feasibility_json?.reference_databases as string[] | undefined) ?? [];
+        return [...(s.reference_databases ?? []), ...fromFeas];
+      }).filter(Boolean)
+    )
+  );
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
@@ -108,6 +117,11 @@ export function AnalysisRoutePanel({
             })}
           </TableBody>
         </Table>
+      ) : null}
+      {databases.length ? (
+        <Typography variant="body2" sx={{ mt: 1.5 }}>
+          Databases from literature: {databases.join(", ")}
+        </Typography>
       ) : null}
       <Stack />
     </Paper>

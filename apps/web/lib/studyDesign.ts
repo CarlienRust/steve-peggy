@@ -105,8 +105,18 @@ export type AdhocAnalysis = {
   linkIds?: string[];
 };
 
+export type StudyDesignPower = {
+  analysisType?: "two_means" | "proportion" | "simple_linear";
+  alpha?: string;
+  effectSize?: string;
+  groups?: string;
+  baselineRate?: string;
+  computed?: { power?: number; requiredN?: number; note?: string };
+};
+
 export type StudyDesignPlan = {
   mode?: "review" | "suggest";
+  power?: StudyDesignPower;
   userPlan?: string;
   constraints?: string;
   budget?: string;

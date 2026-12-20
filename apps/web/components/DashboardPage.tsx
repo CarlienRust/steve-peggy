@@ -258,7 +258,7 @@ export function DashboardPage() {
           </Typography>
           <EvidenceCoverageMatrix dimension="core.exposure" dimension2="core.design" compact />
           <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
-            Based on {literatureCount} paper{literatureCount === 1 ? "" : "s"}. Counts use extracted exposure and design fields. Run extraction on Literature search if the grid is empty.
+            Based on {literatureCount} paper{literatureCount === 1 ? "" : "s"}. Counts use logged exposure and design fields from Literature search.
           </Typography>
         </Paper>
       </Stack>

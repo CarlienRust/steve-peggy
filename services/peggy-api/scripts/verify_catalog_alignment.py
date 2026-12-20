@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare local SQLite catalog shape to the hosted Supabase migration set (001–034).
+"""Compare local SQLite catalog shape to the hosted Supabase migration set (001–038).
 
 Run from services/peggy-api with the venv active:
   .venv/bin/python scripts/verify_catalog_alignment.py
@@ -32,7 +32,6 @@ EXPECTED_TABLES = frozenset(
         "workspaces",
         "objective_history",
         "study_design",
-        "findings_summaries",
         "findings_summaries_by_workspace",
         "workflow_runs",
         "github_connections",
@@ -42,6 +41,7 @@ EXPECTED_TABLES = frozenset(
         "project_admin",
         "project_notices",
         "export_audit",
+        "ai_event_log",
         "ai_consent",
         "agent_proposals",
         "user_llm_settings",
@@ -132,7 +132,7 @@ async def _postgres_check() -> list[str]:
         tables = {r["table_name"] for r in rows}
         missing = EXPECTED_TABLES - tables
         if missing:
-            errors.append(f"Postgres missing tables (run migrations 001–034): {sorted(missing)}")
+            errors.append(f"Postgres missing tables (run migrations 001–038): {sorted(missing)}")
         cols = await conn.fetch(
             "SELECT column_name FROM information_schema.columns WHERE table_name = 'papers'"
         )

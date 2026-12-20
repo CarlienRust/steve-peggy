@@ -189,6 +189,8 @@ async def init_catalog(db_path: str | None = None) -> None:
         await _migrate_papers_guidance_role(db)
         await _migrate_compute_profiles(db)
         await _migrate_analysis_routes(db)
+        await _migrate_ai_event_log(db)
+        await _migrate_schema_align_038(db)
         await db.commit()
 
 
@@ -700,7 +702,7 @@ def _workspace_dict(row: aiosqlite.Row | dict) -> dict:
     from core.safety.policy import normalize_privacy_mode
 
     d["privacy_mode"] = normalize_privacy_mode(d.get("privacy_mode"))
-    d["study_design"] = _parse_study_design(d)
+    d.pop("study_design", None)
     from core.aims import hydrate_workspace_aims
 
     return hydrate_workspace_aims(d)
@@ -2071,6 +2073,83 @@ async def record_export_audit(
             ),
         )
         await db.commit()
+
+
+async def _migrate_schema_align_038(db: aiosqlite.Connection) -> None:
+    await db.execute("DROP TABLE IF EXISTS findings_summaries")
+    try:
+        await db.execute("ALTER TABLE workspaces DROP COLUMN study_design")
+    except Exception:
+        pass
+
+
+async def _migrate_ai_event_log(db: aiosqlite.Connection) -> None:
+    await db.execute(
+        """CREATE TABLE IF NOT EXISTS ai_event_log (
+            id TEXT PRIMARY KEY,
+            created_at TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            workspace_id TEXT,
+            kind TEXT NOT NULL,
+            action TEXT NOT NULL,
+            data_class TEXT,
+            privacy_mode TEXT,
+            model TEXT,
+            char_count INTEGER NOT NULL DEFAULT 0,
+            saved INTEGER NOT NULL DEFAULT 0,
+            saved_to TEXT
+        )"""
+    )
+
+
+async def record_ai_event(
+    *,
+    user_id: str,
+    workspace_id: str | None,
+    kind: str,
+    action: str,
+    data_class: str | None,
+    privacy_mode: str | None,
+    model: str | None,
+    char_count: int,
+    saved: bool,
+    saved_to: str | None,
+) -> None:
+    async with aiosqlite.connect(config.SQLITE_DB) as db:
+        await _migrate_ai_event_log(db)
+        await db.execute(
+            """INSERT INTO ai_event_log (
+                id, created_at, user_id, workspace_id, kind, action, data_class, privacy_mode,
+                model, char_count, saved, saved_to
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                str(uuid.uuid4()),
+                datetime.now(timezone.utc).isoformat(),
+                user_id,
+                workspace_id,
+                kind,
+                action,
+                data_class,
+                privacy_mode,
+                model,
+                char_count,
+                1 if saved else 0,
+                saved_to,
+            ),
+        )
+        await db.commit()
+
+
+async def list_ai_events(user_id: str, *, limit: int = 100) -> list[dict]:
+    async with aiosqlite.connect(config.SQLITE_DB) as db:
+        await _migrate_ai_event_log(db)
+        cur = await db.execute(
+            """SELECT * FROM ai_event_log WHERE user_id = ?
+               ORDER BY created_at DESC LIMIT ?""",
+            (user_id, limit),
+        )
+        rows = await cur.fetchall()
+    return [dict(r) for r in rows]
 
 
 async def delete_lab_book_entry(user_id: str, workspace_id: str, entry_id: str) -> bool:

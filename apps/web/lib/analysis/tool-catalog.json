@@ -33,13 +33,24 @@
       "lastVerified": "2026-11-23"
     },
     {
-      "id": "js-ols",
-      "purpose": "Browser OLS for small complete-case tables",
+      "id": "spss",
+      "purpose": "Descriptives and models in IBM SPSS",
       "resourceClass": "light",
-      "runModes": ["browser"],
-      "languages": ["javascript"],
+      "runModes": ["script", "guidance"],
+      "languages": ["other"],
+      "aliases": ["SPSS", "spss"],
+      "links": ["https://www.ibm.com/products/spss-statistics"],
+      "lastVerified": "2026-12-02"
+    },
+    {
+      "id": "excel",
+      "purpose": "Spreadsheet descriptives and charts",
+      "resourceClass": "light",
+      "runModes": ["guidance"],
+      "languages": ["other"],
+      "aliases": ["Excel", "spreadsheet"],
       "links": [],
-      "lastVerified": "2026-11-23"
+      "lastVerified": "2026-12-02"
     },
     {
       "id": "qiime2",

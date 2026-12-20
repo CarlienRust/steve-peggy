@@ -259,11 +259,16 @@ Caused by:
 
 ## Batch 29
 We need to hone or fill gaps in platform - tighten. 
-1) Focus for Analysis tool at the moment is just to guide, which methods fits study design/analysis plan/data, suggest tools and database to use, starter scripts, job scripts for cluster (Focus R, Python, SPSS, Excel). We can keep Descriptive analysis as is. 
+1) Focus for Analysis tool at the moment is just to guide, which methods fits study design/analysis plan/data, suggest tools and database to use, starter scripts, job scripts for cluster (Focus R, Python, SPSS, Excel). We can keep Descriptive analysis as is. From Descriptives, remove python starter, R starter, project zip. 
 2) Audit logs for everything - what is given to AI, what is saved/kept
 3) Study Desgin/methods and analysis plan: Need to calculate power of study based on cohort/data info provided, or at least guide user to calculate
-4) On Supabase - storage: peggy-uploads/platform bucket (already created) where we will store info or corpus that will create a base for general research practice, tools and context for Peggy to start from and reference to better understand human research, ethics, statistically significance, terminology, power, omics, research steps and desgin, and clinical relevance. AI must be able to get to the point without over complicating or confusing researchers as this is field specific and not for general/average human. 
-5) Settings/Security: Preference for what remains in browser/localstorage (after tab close gone) or must be stored on server - manage own risk with data related to results and participants/samples. Corpus uploaded files must always be server side and retrievable after opening new tab or app after close, same with admin documentations. 
+4) On Supabase - storage: peggy-uploads/platform bucket (already created) where we will store info or corpus that will create a base for general research practice, tools and context for Peggy to start from and reference to better understand human research, ethics, statistically significance, terminology, power, omics, research steps and desgin, and clinical relevance. AI must be able to get to the point without over complicating or confusing researchers as this is field specific and not for general/average human. Then we will also have a sub-folder under peggy-uploads for each user "/user_id/" and in user, "/project_id/" for each of user's projects. Projects folder need to group project docs/uploads in "admin", "corpus" and "research". 
+e.g. peggy-uploads/platform; peggy-uploads/user_id/project_id/admin (all uploads from Study Admin, Ethics); peggy-uploads/user_id/project_id/corpus (all from Reading journal, Literature search); peggy-uploads/user_id/project_id/study_docs (datasets and results)
+5) Settings/Security: So Settings will have two options - Security and Setup check. Security is -> Preference for what remains in browser/localstorage (after tab close gone) or must be stored on server - manage own risk with data related to results and participants/samples. Corpus uploaded files must always be server side and retrievable after opening new tab or app after close, same with admin documentations. Will expand Security settings in future. 
+6) Gap analysis - don't just rely on user uploading corpus - need to find on the web/Pubmed etc
+7) Ethics: Remove "Checklist from your cohort"
+8) Literature search: Disable extraction for now - must build this so user can log/do extraction from uploaded pdf ("peggy-uploads/user_id/project_id/corpus") manually. 
+9) Check schemas and tables
 
 ## FUTURE:
 

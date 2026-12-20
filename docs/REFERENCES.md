@@ -219,7 +219,7 @@ Peggy retrieves chunks and asks an LLM to answer **from those chunks**. That red
 | Omics / HREC-G | Genetics committee routing | FMHS HREC-G guidance on SU site |
 | Meta-analysis methods | Effect size, heterogeneity | Cochrane Handbook Ch. 10 |
 | Scoping review methods | Charting vs synthesis | Arksey & O'Malley 2005; PRISMA-ScR |
-| Sample size / power | `expectedN` field | Cohen statistical power; CONSORT sample size extension |
+| Sample size / power | `expectedN` field; `methodsPlan.power` sketch on Methods plan | Cohen (1988) statistical power; CONSORT sample size extension |
 | FAIR research data | Dataset uploads | Wilkinson et al. 2016 FAIR Guiding Principles |
 
 ---

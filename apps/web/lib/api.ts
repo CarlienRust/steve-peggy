@@ -1185,6 +1185,20 @@ export const peggyApi = {
       }),
     }),
 
+  listAiEvents: (limit = 100) =>
+    apiFetch<{
+      events: Array<{
+        id: string;
+        created_at?: string;
+        kind?: string;
+        action?: string;
+        char_count?: number;
+        saved?: boolean;
+        saved_to?: string | null;
+      }>;
+      count: number;
+    }>(`/account/ai-events?limit=${limit}`),
+
   getFindingsSummary: (workspaceId: string) =>
     apiFetch<{
       summary: string;

@@ -3,7 +3,7 @@ import { StudyDesignShell } from "@/components/StudyDesignShell";
 
 export default function EthicsPage() {
   return (
-    <StudyDesignShell title="Ethics" description="Checklist from your cohort profile.">
+    <StudyDesignShell title="Ethics" description="Ethics approval and documents.">
       <EthicsFeature />
     </StudyDesignShell>
   );

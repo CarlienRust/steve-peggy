@@ -31,7 +31,7 @@ Use the **transaction pooler** URI (port **6543**), not the direct session conne
 
 ## Migration
 
-Run `services/peggy-api/migrations/001_supabase_initial.sql` in the Supabase SQL editor, then later migrations **in numeric order** through `031_papers_guidance_role.sql`. SQLite applies the same shape on API startup via `sqlite_catalog.init_catalog()` (no manual SQL locally).
+Run `services/peggy-api/migrations/001_supabase_initial.sql` in the Supabase SQL editor, then later migrations **in numeric order** through **`038_schema_align.sql`** (includes **`036`**, **`037`**, **`038`** after **`035`**). SQLite applies the same shape on API startup via `sqlite_catalog.init_catalog()` (no manual SQL locally).
 
 ### Verify alignment (local + hosted)
 
@@ -56,8 +56,6 @@ With `DATABASE_URL` in `.env`, the script also checks Postgres `public` tables a
 
 `007_study_design.sql` creates **one row per project** in `study_design` (`workspace_id` primary key) with JSON columns for samples, ethics, budget, methods plan, analysis plan, and proposal. Client merge also supports `outputs` (abstract versions and table drafts). There is no `outputs` SQL column: PATCH nests `outputs` inside the `proposal` JSON (same pattern as `analysisTool` inside `analysis_plan`). Save updates the column for that section. Existing `workspaces.study_design` JSON is copied in once.
 
-`008_findings_summary.sql` creates **one row per account** in `findings_summaries`. Uploading findings rebuilds `summary`, `points`, and `source_count`.
-
 `009_objective_links.sql` adds `objective_links JSONB` on `study_design` (default `{"findingLinks":[]}`). Workspace `objectives` JSON is `{ id, text, status, aimId? }[]` at read time. `018_workspace_aims.sql` adds `workspaces.aims` JSONB (`{ id, text, role }[]`). `workspaces.aim` remains the overall-aim text mirror. Settings still mirror `aims` for older rows.
 
 Analysis plan JSON may include `covariateEntries[]` (`description`, `scope` project|aim|objective, `scopeId`) and optional `adhocAnalyses[]` (sensitivity/ad hoc tests). Methods and analysis plans may set `draftStatus` to `completed` when the researcher is happy with the draft (Methods plan → Review checkbox). Plan step `objectiveIds` may include `project`, legacy `aim`, aim UUIDs, and objective UUIDs.
@@ -68,7 +66,7 @@ Analysis plan JSON may include `covariateEntries[]` (`description`, `scope` proj
 
 `010_papers_workspace.sql` adds `workspace_id` FK on `papers`. Ingest and `/corpus` list filter by `workspace_id` when the active project is set.
 
-`011_findings_summary_workspace.sql` adds `findings_summaries_by_workspace` (one summary row per project). API uses this table; legacy `findings_summaries` (per user) is unused by the app.
+`011_findings_summary_workspace.sql` adds `findings_summaries_by_workspace` (one summary row per project). **`038`** drops legacy `findings_summaries` and `workspaces.study_design` (plan JSON lives only in the `study_design` table).
 
 `012_extractions.sql` creates `extractions` — structured fields per paper:
 
@@ -84,7 +82,7 @@ Unique `(paper_id, module, field)`. CRUD via peggy-api only (`GET/PATCH /workspa
 
 **Project export (no vectors):** `GET /workspaces/{workspace_id}/export` returns JSON (`format: peggy-project-export`, `version: 1`) with workspace row, `study_design`, paper metadata (literature + own findings), all `extractions` rows, and `findings_summary`. Used from the dashboard for supervisor review / backup.
 
-**Transfer pack:** `GET /workspaces/{id}/transfer-pack` returns a ZIP (`manifest.json`, `chunks.json`, `files/{paper_id}/…`). `POST /workspaces/import-pack` recreates the project for the JWT user: new paper ids, files under the new owner path, Qdrant upsert of literature/findings/ethics **chunk texts** using the current embedder (hash on Render may differ from local sentence-transformers). Sample datasets restore files only. `023_papers_storage.sql` adds `papers.storage_key`, `original_filename`, `content_type`. Hosted files go in private Storage bucket `peggy-uploads`: literature at `{workspace_id}/{filename}`, ethics and sample datasets at `{workspace_id}/study_docs/{filename}` (same layout as a project folder in the Supabase dashboard). Solo mode uses the same relative paths under `UPLOAD_DIR`. Older `{user_id}/{workspace_id}/{paper_id}/{filename}` and `{workspace_id}/{paper_id}_{filename}` objects are copied onto the current path by `POST /corpus/migrate-files` (and on first `GET /corpus/{id}/file`). `DELETE /corpus/{id}` and `DELETE /corpus?source_type=literature` remove catalog rows, stored bytes, and Qdrant points.
+**Transfer pack:** `GET /workspaces/{id}/transfer-pack` returns a ZIP (`manifest.json`, `chunks.json`, `files/{paper_id}/…`). `POST /workspaces/import-pack` recreates the project for the JWT user: new paper ids, files under the new owner path, Qdrant upsert of literature/findings/ethics **chunk texts** using the current embedder (hash on Render may differ from local sentence-transformers). Sample datasets restore files only. `023_papers_storage.sql` adds `papers.storage_key`, `original_filename`, `content_type`. Hosted files go in private Storage bucket `peggy-uploads`: `platform/{slug}`; per project `{user_id}/{workspace_id}/corpus/`, `…/admin/`, `…/study_docs/`. **`ai_event_log`** (migration `036`): metadata-only AI/save/export audit per user; RLS owner read. Solo mode uses the same relative paths under `UPLOAD_DIR`. Older `{user_id}/{workspace_id}/{paper_id}/{filename}` and `{workspace_id}/{paper_id}_{filename}` objects are copied onto the current path by `POST /corpus/migrate-files` (and on first `GET /corpus/{id}/file`). `DELETE /corpus/{id}` and `DELETE /corpus?source_type=literature` remove catalog rows, stored bytes, and Qdrant points.
 
 `013_workspace_project_fields.sql` adds Figma-aligned project fields on `workspaces`:
 - `resources JSONB`, `settings JSONB` (optional `research_field`, `starting_point`, `country_or_region`, `setting_type`, `population`, `peer_reviewed_only`; no extra columns), `enabled_modules JSONB`. Cohort extras (`studyType`, `dataTypes`, `setting`, `population`) live in `study_design.samples` JSON.
@@ -103,7 +101,7 @@ Unique `(paper_id, module, field)`. CRUD via peggy-api only (`GET/PATCH /workspa
 
 `027_user_llm_rls.sql` adds `user_llm_settings` (encrypted BYOK key, provider, optional daily cap). It enables RLS on `export_audit`, `ai_consent`, `agent_proposals`, and `user_llm_settings` (`auth.uid() = user_id`). It `REVOKE`s catalog tables from `anon`. Storage policies on `peggy-uploads` allow `authenticated` only when the first path segment is a `workspaces.id` they own. **RLS protects PostgREST / a leaked anon key.** peggy-api still uses `DATABASE_URL` (bypasses RLS); isolation there is JWT `sub` filters in `pg_catalog`.
 
-RLS owner policies (`auth.uid() = user_id`) should stay on: papers, ingest_jobs, feedback_queue, agent_sessions, agent_messages, researcher_profiles, workspaces, github_connections, workflow_runs, study_design, findings_summaries, findings_summaries_by_workspace, extractions, objective_history, user_calendar_events, lab_book_entries, export_audit, ai_consent, agent_proposals, user_llm_settings, project_admin, compute_profiles, tool_mentions, analysis_routes, analysis_route_steps, analysis_runs.
+RLS owner policies (`auth.uid() = user_id`) should stay on: papers, ingest_jobs, feedback_queue, agent_sessions, agent_messages, researcher_profiles, workspaces, github_connections, workflow_runs, study_design, findings_summaries_by_workspace, extractions, objective_history, user_calendar_events, lab_book_entries, export_audit, ai_consent, agent_proposals, user_llm_settings, project_admin, compute_profiles, tool_mentions, analysis_routes, analysis_route_steps, analysis_runs, ai_event_log, project_notices.
 
 `021_lab_book.sql` creates `lab_book_entries` (`category` progress|meeting|idea|methods|other, `body`, workspace + user). RLS owner via `user_id`. `028` adds `image_storage_key`, `image_filename`, `image_content_type` on lab book rows. `029` creates `project_admin` (one row per workspace; not study_design JSON). `030` adds JSON paper-id lists for registration, data-transfer, co-investigator, and funding PDFs. `031` adds `papers.guidance_role`. `032` adds `compute_profiles`. `033` adds `tool_mentions`, `analysis_routes`, `analysis_route_steps`. `034` adds `analysis_runs`. `035` adds `user_calendar_events.recurrence_exceptions`. RLS `auth.uid() = user_id`. Hosted: apply `035` in the Supabase SQL editor.
 

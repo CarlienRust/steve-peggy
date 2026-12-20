@@ -22,6 +22,7 @@ import { WorkflowOutputPanel } from "@/components/WorkflowOutputPanel";
 import { AdhocAnalysesEditor } from "@/features/study-design/AdhocAnalysesEditor";
 import { CovariateEntriesEditor } from "@/features/study-design/CovariateEntriesEditor";
 import { PlanStepsEditor } from "@/features/study-design/PlanStepsEditor";
+import { PowerPlanPanel } from "@/features/study-design/PowerPlanPanel";
 import { StudyDesignSaveBar } from "@/features/study-design/StudyDesignSaveBar";
 import { PlanDraftSignoff } from "@/components/PlanDraftSignoff";
 import { StatusChip } from "@/components/StatusChip";
@@ -537,6 +538,13 @@ export function PlannerFeature(_props?: { section?: "methods" | "analysis" }) {
           {methodsAdvanced ? (
             <TextField label="Preferred tools" value={methodsTools} onChange={(e) => { setMethodsTools(e.target.value); saveSection("methodsPlan", { preferredTools: e.target.value }); }} fullWidth sx={{ mt: 1 }} />
           ) : null}
+          <Box sx={{ mt: 2 }}>
+            <PowerPlanPanel
+              expectedN={studyDesign.samples?.expectedN}
+              power={methodsPlan.power}
+              onChange={(next) => saveSection("methodsPlan", { power: next })}
+            />
+          </Box>
         </Paper>
       ) : null}
 
@@ -550,6 +558,14 @@ export function PlannerFeature(_props?: { section?: "methods" | "analysis" }) {
           <TextField placeholder="Paste or type your analysis plan" multiline minRows={6} value={analysisUserPlan} onChange={(e) => { setAnalysisUserPlan(e.target.value); saveSection("analysisPlan", { userPlan: e.target.value }); }} fullWidth />
           <Typography sx={{ ...monoSx, fontSize: 10, letterSpacing: "1.2px", color: peggyColors.mutedForeground, mt: 2, mb: 1 }}>CONSTRAINTS (OPTIONAL)</Typography>
           <TextField placeholder="Software, skills, time" value={analysisConstraints} onChange={(e) => { setAnalysisConstraints(e.target.value); saveSection("analysisPlan", { constraints: e.target.value }); }} fullWidth />
+          <Box sx={{ mt: 2 }}>
+            <PowerPlanPanel
+              compact
+              expectedN={studyDesign.samples?.expectedN}
+              power={methodsPlan.power}
+              onChange={(next) => saveSection("methodsPlan", { power: next })}
+            />
+          </Box>
           <Button variant="text" onClick={() => setAnalysisAdvanced((v) => !v)} sx={{ textTransform: "none", color: peggyColors.accent, mt: 1, px: 0 }}>Advanced options</Button>
           {analysisAdvanced ? (
             <Stack spacing={2} sx={{ mt: 1 }}>

@@ -169,6 +169,42 @@ def _user_only_filter(user_id: str, source_type: str | None = None) -> Filter:
     return Filter(must=must)
 
 
+def search_platform(query: str, limit: int = 3) -> list[dict[str, Any]]:
+    """Shared practice library chunks (source_type=platform)."""
+    _init_embedder()
+    ensure_payload_indexes()
+    client = get_client()
+    collection = collection_for_source("literature")
+    if not client.collection_exists(collection):
+        return []
+    vector = embed_query(query)
+    flt = Filter(must=[FieldCondition(key="source_type", match=MatchValue(value="platform"))])
+    try:
+        response = client.query_points(
+            collection_name=collection,
+            query=vector,
+            limit=limit,
+            score_threshold=0.2,
+            with_payload=True,
+            query_filter=flt,
+        )
+    except Exception as exc:
+        logger.warning("platform search failed: %s", exc)
+        return []
+    out: list[dict] = []
+    for hit in response.points:
+        p = hit.payload or {}
+        out.append(
+            {
+                "text": p.get("text"),
+                "excerpt": (p.get("text") or "")[:320],
+                "source_type": "platform",
+                "relevance_score": hit.score,
+            }
+        )
+    return out
+
+
 def _user_filter(
     user_id: str,
     workspace_id: str,
@@ -270,7 +306,7 @@ def search(
             p = hit.payload or {}
             if p.get("source_type") and p.get("source_type") != st:
                 continue
-            if p.get("workspace_id") != workspace_id:
+            if st != "platform" and p.get("workspace_id") != workspace_id:
                 continue
             if p.get("is_retracted") is True:
                 continue

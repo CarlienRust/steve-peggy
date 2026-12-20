@@ -145,6 +145,14 @@ async def grounded_chat(
     llm = await get_llm()
     system = prompts.build_system_prompt()
     user = prompts.chat_user_prompt(query, sources)
+    try:
+        plat = qdrant_store.search_platform(query, limit=3)
+        if plat:
+            bits = [str(p.get("excerpt") or "").strip() for p in plat if (p.get("excerpt") or "").strip()]
+            if bits:
+                user = f"{user}\n\nPlatform reference (practice library):\n" + "\n---\n".join(bits)
+    except Exception:
+        logger.debug("platform context skipped", exc_info=True)
     response = await llm.complete(system, user)
     from core.rag.citation_check import citation_check
 
@@ -184,8 +192,12 @@ async def _with_live_peer_sources(
     except Exception:
         logger.exception("live literature lookup failed workspace=%s", workspace_id)
         return sources
-    seen = {(s.get("pmid") or s.get("title")) for s in sources}
-    merged = list(sources)
+    return _merge_source_lists(sources, extra)
+
+
+def _merge_source_lists(primary: list[dict], extra: list[dict]) -> list[dict]:
+    seen = {(s.get("pmid") or s.get("title")) for s in primary}
+    merged = list(primary)
     for item in extra:
         key = item.get("pmid") or item.get("title")
         if key in seen:
@@ -251,19 +263,23 @@ async def run_gap_analysis(
 
     if not workspace_id:
         raise ValueError("workspace_id is required")
+    disc = await discover_literature(
+        topic=query,
+        max_results=30,
+        user_id=user_id,
+        workspace_aim=workspace_aim,
+    )
+    disc_sources = _discovery_candidates_to_sources(disc.get("candidates") or [])
     if abstracts_only:
-        disc = await discover_literature(
-            topic=query,
-            max_results=30,
-            user_id=user_id,
-            workspace_aim=workspace_aim,
-        )
-        sources = _discovery_candidates_to_sources(disc.get("candidates") or [])
+        sources = disc_sources
         evidence_basis = "abstracts"
     else:
         ws_gap = await catalog.get_workspace(user_id, workspace_id) if workspace_id else None
-        sources = _search(query, source_types=st, user_id=user_id, workspace_id=workspace_id, ws=ws_gap, peer=False)
-        evidence_basis = "full_text"
+        corpus_sources = _search(
+            query, source_types=st, user_id=user_id, workspace_id=workspace_id, ws=ws_gap, peer=False
+        )
+        sources = _merge_source_lists(disc_sources, corpus_sources)
+        evidence_basis = "abstracts_and_full_text" if corpus_sources else "abstracts"
 
     distinct_papers = len({s.get("pmid") or s.get("title") for s in sources})
     llm = await get_llm()

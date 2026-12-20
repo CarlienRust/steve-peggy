@@ -24,10 +24,27 @@ def uses_supabase_storage() -> bool:
     return bool(config.DATABASE_URL) and supabase_storage_ready()
 
 
-_STUDY_DOC_TYPES = frozenset({"sample_datasets", "ethics_documents", "project_documents"})
+_ADMIN_TYPES = frozenset({"ethics_documents", "project_documents"})
+_CORPUS_TYPES = frozenset({"literature", "own_findings"})
+_STUDY_DOC_TYPES = frozenset({"sample_datasets"})
+_LEGACY_STUDY_DOC_TYPES = _STUDY_DOC_TYPES | _ADMIN_TYPES
+
+
+def _folder_for_source_type(source_type: str) -> str:
+    if source_type in _ADMIN_TYPES:
+        return "admin"
+    if source_type in _STUDY_DOC_TYPES:
+        return "study_docs"
+    return "corpus"
+
+
+def platform_object_path(slug: str) -> str:
+    safe = _SAFE_NAME.sub("_", (slug or "file").strip())[:180] or "file"
+    return f"platform/{safe}"
 
 
 def storage_object_path(
+    user_id: str | None,
     workspace_id: str | None,
     paper_id: int,
     filename: str,
@@ -35,15 +52,15 @@ def storage_object_path(
 ) -> str:
     """Object key inside bucket peggy-uploads.
 
-    Literature PDFs: `{project_id}/{filename}`
-    Ethics + sample datasets: `{project_id}/study_docs/{filename}`
+    `{user_id}/{workspace_id}/admin|corpus|study_docs/{filename}`
+    Platform library: `platform/{slug}` via platform_object_path().
     """
     safe = _SAFE_NAME.sub("_", (filename or "upload").strip())[:180] or "upload"
+    uid = (user_id or "none").strip() or "none"
     project = (workspace_id or "none").strip() or "none"
+    folder = _folder_for_source_type(source_type)
     _ = paper_id
-    if source_type in _STUDY_DOC_TYPES:
-        return f"{project}/study_docs/{safe}"
-    return f"{project}/{safe}"
+    return f"{uid}/{project}/{folder}/{safe}"
 
 
 def _local_root() -> Path:
@@ -69,7 +86,7 @@ async def put_bytes(
     content_type: str | None = None,
     source_type: str = "literature",
 ) -> str:
-    key = storage_object_path(workspace_id, paper_id, filename, source_type)
+    key = storage_object_path(user_id, workspace_id, paper_id, filename, source_type)
     _write_local(key, data)
     if config.DATABASE_URL:
         if not supabase_storage_ready():
@@ -102,9 +119,12 @@ def _legacy_object_keys(user_id: str, paper: dict) -> list[str]:
     safe = _SAFE_NAME.sub("_", str(name).strip())[:180] or "upload"
     pid = int(paper["id"])
     ws = paper.get("workspace_id") or "none"
+    uid = user_id or "none"
     st = paper.get("source_type") or "literature"
+    folder = _folder_for_source_type(st)
     prefixed = f"{pid}_{safe}"
     keys = [
+        f"{uid}/{ws}/{folder}/{safe}",
         f"{user_id}/{ws}/{pid}/{safe}",
         f"{ws}/{prefixed}",
         f"{ws}/{safe}",
@@ -113,21 +133,22 @@ def _legacy_object_keys(user_id: str, paper: dict) -> list[str]:
         f"{ws}/study_docs/{safe}",
         f"{ws}/study_docs/{pid}/{safe}",
     ]
-    if st in _STUDY_DOC_TYPES:
+    if st in _LEGACY_STUDY_DOC_TYPES:
         keys.append(f"{ws}/{safe}")
     return keys
 
 
-def canonical_object_path(paper: dict) -> str:
+def canonical_object_path(paper: dict, user_id: str | None = None) -> str:
     name = paper.get("original_filename") or "upload"
     st = paper.get("source_type") or "literature"
-    return storage_object_path(paper.get("workspace_id"), int(paper["id"]), str(name), st)
+    uid = user_id or paper.get("user_id")
+    return storage_object_path(uid, paper.get("workspace_id"), int(paper["id"]), str(name), st)
 
 
-def is_canonical_storage_key(storage_key: str | None, paper: dict) -> bool:
+def is_canonical_storage_key(storage_key: str | None, paper: dict, user_id: str | None = None) -> bool:
     if not storage_key:
         return False
-    return _split_key(str(storage_key))[1] == canonical_object_path(paper)
+    return _split_key(str(storage_key))[1] == canonical_object_path(paper, user_id)
 
 
 async def get_paper_bytes(user_id: str, paper: dict) -> bytes:
@@ -138,7 +159,7 @@ async def get_paper_bytes(user_id: str, paper: dict) -> bytes:
             return await get_bytes(str(storage_key))
         except FileNotFoundError:
             stored_path = _normalize_object_path(_split_key(str(storage_key))[1])
-    keys = [canonical_object_path(paper), *_legacy_object_keys(user_id, paper)]
+    keys = [canonical_object_path(paper, user_id), *_legacy_object_keys(user_id, paper)]
     if stored_path:
         keys.insert(0, stored_path)
     seen: set[str] = set()
@@ -179,7 +200,7 @@ async def get_paper_bytes(user_id: str, paper: dict) -> bytes:
 
 async def migrate_paper_bytes(user_id: str, paper: dict) -> tuple[str | None, bool]:
     """Copy bytes onto the current path. Returns (storage_key, changed)."""
-    if is_canonical_storage_key(paper.get("storage_key"), paper):
+    if is_canonical_storage_key(paper.get("storage_key"), paper, user_id):
         try:
             await get_bytes(str(paper["storage_key"]))
             return str(paper["storage_key"]), False
@@ -226,7 +247,7 @@ async def delete_paper_files(user_id: str, paper: dict) -> None:
     keys = []
     if paper.get("storage_key"):
         keys.append(str(paper["storage_key"]))
-    canon = canonical_object_path(paper)
+    canon = canonical_object_path(paper, user_id)
     keys.append(f"local:{canon}")
     if uses_supabase_storage():
         keys.append(f"sb:{canon}")
@@ -352,7 +373,14 @@ def _name_matches_paper(object_name: str, paper: dict) -> bool:
 
 async def _list_candidate_keys(user_id: str, paper: dict) -> list[str]:
     ws = str(paper.get("workspace_id") or "none")
-    prefixes = [f"{ws}/", f"{user_id}/{ws}/"]
+    uid = user_id or "none"
+    prefixes = [
+        f"{uid}/{ws}/corpus/",
+        f"{uid}/{ws}/admin/",
+        f"{uid}/{ws}/study_docs/",
+        f"{ws}/",
+        f"{user_id}/{ws}/",
+    ]
     found: list[str] = []
     root = _local_root()
     for prefix in prefixes:

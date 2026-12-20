@@ -395,15 +395,21 @@ class PolicyWrappedProvider(LLMProvider):
         self._inner = inner
 
     async def complete(self, system: str, user: str, json_mode: bool = False) -> str:
-        from core.safety.policy import assert_llm_allowed
-
-        assert_llm_allowed()
+        from core.ai_event_log import record_blocked_llm, record_llm_event
         from core.limits import enforce_daily_llm_tokens
+        from core.safety.policy import PolicyDenied, assert_llm_allowed, policy_user_id
 
-        from core.safety.policy import policy_user_id
-
-        await enforce_daily_llm_tokens(policy_user_id(), max(1, (len(system) + len(user)) // 4))
-        return await self._inner.complete(system, user, json_mode)
+        chars = len(system) + len(user)
+        try:
+            assert_llm_allowed()
+        except PolicyDenied:
+            await record_blocked_llm(action="complete", char_count=chars)
+            raise
+        await enforce_daily_llm_tokens(policy_user_id(), max(1, chars // 4))
+        out = await self._inner.complete(system, user, json_mode)
+        model = getattr(self._inner, "_model", None) or type(self._inner).__name__
+        await record_llm_event(char_count=chars, model=str(model))
+        return out
 
     async def complete_with_tools(self, messages: list[dict], tools: list[dict]) -> ToolResponse:
         from core.safety.policy import assert_llm_allowed

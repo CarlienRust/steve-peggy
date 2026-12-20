@@ -49,10 +49,8 @@ import { parseAnalysisFile, parseCorpusDataset } from "@/lib/analysis/parseAnaly
 import { parsePastedTable } from "@/lib/parsePastedTable";
 import { getAnalysisFunction, listAnalysisFunctions } from "@/lib/analysis/registry";
 import { DATASET_UPLOAD_ACCEPT, datasetUploadTitle } from "@/lib/datasetFiles";
-import { descriptivePython, descriptiveR, descriptiveSpss } from "@/lib/analysis/templates/descriptive";
+import { descriptiveExcel, descriptivePython, descriptiveR, descriptiveSpss } from "@/lib/analysis/templates/descriptive";
 import { regressionPython, regressionR } from "@/lib/analysis/templates/regressionScripts";
-import { analysisProjectFiles, buildZip } from "@/lib/analysis/projectZip";
-import { fitOls } from "@/lib/analysis/engines/regression";
 import { ComputeProfileEditor } from "@/components/ComputeProfileEditor";
 import { RunPathsPanel } from "@/features/analysis-tool/RunPathsPanel";
 import { AnalysisRoutePanel } from "@/features/analysis-tool/AnalysisRoutePanel";
@@ -127,11 +125,6 @@ export function AnalysisToolFeature() {
   const [uploading, setUploading] = useState(false);
   const [tableLoading, setTableLoading] = useState(false);
   const [predictors, setPredictors] = useState<string[]>([]);
-  const [regSummary, setRegSummary] = useState<string | null>(
-    saved.lastRegression && typeof saved.lastRegression === "object"
-      ? JSON.stringify(saved.lastRegression)
-      : null
-  );
 
   useEffect(() => {
     if (hydrated) return;
@@ -383,14 +376,6 @@ export function AnalysisToolFeature() {
       cellThreshold,
       lastRunSummary: runResult ?? undefined,
       activeFunctionId: functionId,
-      lastRegression: (() => {
-        if (!regSummary) return undefined;
-        try {
-          return JSON.parse(regSummary) as Record<string, unknown>;
-        } catch {
-          return undefined;
-        }
-      })(),
     });
   };
 
@@ -974,35 +959,8 @@ export function AnalysisToolFeature() {
             >
               Export dictionary CSV
             </Button>
-            <Button variant="outlined" disabled={!headers.length} onClick={() => downloadBlob("describe.py", descriptivePython(scriptCtx))}>
-              Python starter
-            </Button>
-            <Button variant="outlined" disabled={!headers.length} onClick={() => downloadBlob("describe.R", descriptiveR(scriptCtx))}>
-              R starter
-            </Button>
             <Button variant="outlined" disabled={!headers.length} onClick={() => downloadBlob("describe.sps", descriptiveSpss(scriptCtx))}>
               SPSS syntax
-            </Button>
-            <Button
-              variant="outlined"
-              disabled={!headers.length}
-              onClick={() => {
-                const blob = buildZip(
-                  analysisProjectFiles({
-                    "scripts/describe.py": descriptivePython(scriptCtx),
-                    "scripts/describe.R": descriptiveR(scriptCtx),
-                    "scripts/describe.sps": descriptiveSpss(scriptCtx),
-                  })
-                );
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = "peggy-analysis-template.zip";
-                a.click();
-                URL.revokeObjectURL(url);
-              }}
-            >
-              Project ZIP
             </Button>
             <DisabledTooltipButton
               title={
@@ -1035,7 +993,7 @@ export function AnalysisToolFeature() {
         <Box>
           <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mb: 1.5 }}>
             <Typography sx={eyebrowSx}>Analysis</Typography>
-            <InfoTip title="Pick a function. Tick datasets." />
+            <InfoTip title="Guidance and export scripts. Run analyses outside Peggy." />
           </Stack>
           <FormControl size="small" sx={{ minWidth: 280, mb: 2, mr: 1 }}>
             <InputLabel>Function</InputLabel>
@@ -1117,94 +1075,65 @@ export function AnalysisToolFeature() {
             </Typography>
           ) : null}
           {functionId === "linear-regression" ? (
-          <>
-          <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-            <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mb: 1 }}>
-              <Typography fontWeight={600}>OLS</Typography>
-              <InfoTip title="JavaScript OLS. Confirm in R or statsmodels." />
-            </Stack>
-            <FormControl size="small" sx={{ minWidth: 240, mb: 1, mr: 1 }}>
-              <InputLabel>Outcome</InputLabel>
-              <Select
-                label="Outcome"
-                value={outcomeColumn}
-                onChange={(e) => setOutcomeColumn(e.target.value)}
-              >
-                {dataHeaders.map((h) => (
-                  <MenuItem key={h} value={h}>
-                    {h}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            {(coverage.data?.items ?? []).length ? (
-              <Typography variant="body2" sx={{ mb: 1 }}>
-                Similar-study covariates: {(coverage.data?.items ?? []).map((i) => i.covariate).join(", ")}
+            <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
+              <Typography fontWeight={600} sx={{ mb: 1 }}>
+                Variables for scripts
               </Typography>
-            ) : null}
-            {(studyDesign.analysisPlan?.covariateEntries ?? []).length ? (
-              <Typography variant="body2" sx={{ mb: 1 }}>
-                Plan covariates: {(studyDesign.analysisPlan?.covariateEntries ?? []).map((c) => c.description).join(", ")}
-              </Typography>
-            ) : null}
-            <Autocomplete
-              multiple
-              size="small"
-              options={dataHeaders.filter((h) => h !== outcomeColumn)}
-              value={predictors}
-              onChange={(_, v) => setPredictors(v)}
-              renderInput={(params) => <TextField {...params} label="Predictors (numeric)" />}
-              sx={{ maxWidth: 480, mb: 1 }}
-            />
-            <Button
-              variant="contained"
-              disabled={!outcomeColumn || !predictors.length || !rows.length}
-              onClick={() => {
-                const y = rows.map((r) => r[headers.indexOf(outcomeColumn)] ?? "");
-                const preds = predictors.map((name) => ({
-                  name,
-                  values: rows.map((r) => r[headers.indexOf(name)] ?? ""),
-                }));
-                const out = fitOls(y, preds);
-                if ("error" in out) {
-                  setRegSummary(null);
-                  setRunResult(out.error);
-                  return;
-                }
-                setRegSummary(JSON.stringify(out));
-                setRunResult(
-                  `OLS n=${out.n} R²=${out.rSquared.toFixed(3)} (approx. p / 1.96 CI). Influential rows (Cook’s D > ${out.cookThreshold.toFixed(3)}): ${out.nInfluential}.`
-                );
-              }}
-            >
-              Fit OLS on this dataset
-            </Button>
-            {regSummary ? (
-              <Alert severity="info" sx={{ mt: 1, whiteSpace: "pre-wrap" }}>
-                {regSummary.slice(0, 1200)}
-              </Alert>
-            ) : null}
-            <Stack direction="row" spacing={1} sx={{ mt: 1 }} flexWrap="wrap" useFlexGap>
-              <Button
-                variant="outlined"
-                disabled={!outcomeColumn || !predictors.length}
-                onClick={() => downloadBlob("ols.py", regressionPython(scriptCtx))}
-              >
-                OLS Python script
-              </Button>
-              <Button
-                variant="outlined"
-                disabled={!outcomeColumn || !predictors.length}
-                onClick={() => downloadBlob("ols.R", regressionR(scriptCtx))}
-              >
-                OLS R script
-              </Button>
-            </Stack>
-          </Paper>
-          </>
-          ) : (
+              <FormControl size="small" sx={{ minWidth: 240, mb: 1, mr: 1 }}>
+                <InputLabel>Outcome</InputLabel>
+                <Select label="Outcome" value={outcomeColumn} onChange={(e) => setOutcomeColumn(e.target.value)}>
+                  {dataHeaders.map((h) => (
+                    <MenuItem key={h} value={h}>
+                      {h}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              <Autocomplete
+                multiple
+                size="small"
+                options={dataHeaders.filter((h) => h !== outcomeColumn)}
+                value={predictors}
+                onChange={(_, v) => setPredictors(v)}
+                renderInput={(params) => <TextField {...params} label="Predictors (numeric)" />}
+                sx={{ maxWidth: 480 }}
+              />
+            </Paper>
+          ) : null}
           <Stack spacing={1.5} sx={{ mb: 2 }}>
             {analysisFn ? <RunPathsPanel fn={analysisFn} /> : null}
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              <Button variant="outlined" disabled={!headers.length} onClick={() => downloadBlob("describe.py", descriptivePython(scriptCtx))}>
+                Python starter
+              </Button>
+              <Button variant="outlined" disabled={!headers.length} onClick={() => downloadBlob("describe.R", descriptiveR(scriptCtx))}>
+                R starter
+              </Button>
+              <Button variant="outlined" disabled={!headers.length} onClick={() => downloadBlob("describe.sps", descriptiveSpss(scriptCtx))}>
+                SPSS syntax
+              </Button>
+              <Button variant="outlined" disabled={!headers.length} onClick={() => downloadBlob("describe.xlsx.csv", descriptiveExcel(scriptCtx))}>
+                Excel layout
+              </Button>
+              {functionId === "linear-regression" ? (
+                <>
+                  <Button
+                    variant="outlined"
+                    disabled={!outcomeColumn || !predictors.length}
+                    onClick={() => downloadBlob("ols.py", regressionPython(scriptCtx))}
+                  >
+                    OLS Python
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    disabled={!outcomeColumn || !predictors.length}
+                    onClick={() => downloadBlob("ols.R", regressionR(scriptCtx))}
+                  >
+                    OLS R
+                  </Button>
+                </>
+              ) : null}
+            </Stack>
             {functionId === "gut-microbiome-feature" ? (
               <Button variant="outlined" onClick={() => downloadBlob("microbiome_qc.py", microbiomePython(scriptCtx))}>
                 Microbiome QC script
@@ -1236,7 +1165,6 @@ export function AnalysisToolFeature() {
               </Button>
             ) : null}
           </Stack>
-          )}
 
         {planGaps.length || (coverage.data?.importedCovariates ?? []).length ? (
           <Paper variant="outlined" sx={{ p: 2 }}>

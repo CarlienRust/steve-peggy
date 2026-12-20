@@ -642,7 +642,6 @@ async def upsert_profile(user_id: str, fields: dict) -> dict:
 
 def _workspace_row(row: asyncpg.Record) -> dict:
     from core.objectives import normalize_objectives
-    from core.study_design_merge import normalize_study_design
 
     d = _row_to_dict(row)
     obj = d.get("objectives")
@@ -670,16 +669,7 @@ def _workspace_row(row: asyncpg.Record) -> dict:
     from core.safety.policy import normalize_privacy_mode
 
     d["privacy_mode"] = normalize_privacy_mode(d.get("privacy_mode"))
-    sd = d.get("study_design")
-    if isinstance(sd, str):
-        try:
-            d["study_design"] = normalize_study_design(json.loads(sd or "{}"))
-        except json.JSONDecodeError:
-            d["study_design"] = normalize_study_design({})
-    elif isinstance(sd, dict):
-        d["study_design"] = normalize_study_design(sd)
-    else:
-        d["study_design"] = normalize_study_design({})
+    d.pop("study_design", None)
     from core.aims import hydrate_workspace_aims
 
     return hydrate_workspace_aims(d)
@@ -1573,6 +1563,55 @@ async def record_export_audit(
             kind,
             nbytes,
         )
+
+
+async def record_ai_event(
+    *,
+    user_id: str,
+    workspace_id: str | None,
+    kind: str,
+    action: str,
+    data_class: str | None,
+    privacy_mode: str | None,
+    model: str | None,
+    char_count: int,
+    saved: bool,
+    saved_to: str | None,
+) -> None:
+    pool = await _pool_conn()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """INSERT INTO ai_event_log (
+                user_id, workspace_id, kind, action, data_class, privacy_mode,
+                model, char_count, saved, saved_to
+            ) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10)""",
+            user_id,
+            workspace_id,
+            kind,
+            action,
+            data_class,
+            privacy_mode,
+            model,
+            char_count,
+            saved,
+            saved_to,
+        )
+
+
+async def list_ai_events(user_id: str, *, limit: int = 100) -> list[dict]:
+    pool = await _pool_conn()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """SELECT id, created_at, workspace_id, kind, action, data_class, privacy_mode,
+                      model, char_count, saved, saved_to
+               FROM ai_event_log
+               WHERE user_id = $1::uuid
+               ORDER BY created_at DESC
+               LIMIT $2""",
+            user_id,
+            limit,
+        )
+    return [_row_to_dict(r) for r in rows]
 
 
 async def delete_lab_book_entry(user_id: str, workspace_id: str, entry_id: str) -> bool:

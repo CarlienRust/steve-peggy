@@ -24,7 +24,6 @@ EXPECTED_RLS_TABLES = {
     "github_connections",
     "workflow_runs",
     "study_design",
-    "findings_summaries",
     "findings_summaries_by_workspace",
     "extractions",
     "objective_history",

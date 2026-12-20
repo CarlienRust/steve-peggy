@@ -84,6 +84,10 @@ def policy_user_id() -> str:
     return _user_id.get() or "dev-user"
 
 
+def policy_privacy_mode() -> str:
+    return normalize_privacy_mode(_privacy_mode.get())
+
+
 def assert_can_send(
     data_classes: Iterable[str] | None = None,
     workspace: dict | None = None,

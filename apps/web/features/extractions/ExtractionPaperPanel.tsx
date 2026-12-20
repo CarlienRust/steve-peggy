@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
   Box,
   Button,
   Chip,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -33,31 +32,6 @@ function statusTone(status: ExtractionRecord["status"]) {
   return "default" as const;
 }
 
-function extractionJobHint(result?: {
-  papers?: Array<Record<string, unknown>>;
-  paper_count?: number;
-  total_fields?: number;
-  message?: string;
-}) {
-  if (result?.message) return result.message;
-  const rows = result?.papers ?? [];
-  const one = rows.find((r) => Number(r.paper_id) > 0) ?? rows[0];
-  const reason = String(one?.reason ?? "");
-  if (reason === "ai_disabled") {
-    return "AI is off for this project (strict privacy). Switch to standard privacy to run extraction.";
-  }
-  if (reason === "no_extractable_text" || reason === "no_text_in_vectors") {
-    return "No text could be read from this paper. Re-upload the PDF in Literature search, then run extraction again.";
-  }
-  if (reason === "llm_failed") {
-    return `Extraction model failed.${one?.detail ? ` ${String(one.detail)}` : ""}`;
-  }
-  if (one?.status === "no_fields") {
-    return "Extraction ran but returned no fields. Try again or check your LLM API key in Settings.";
-  }
-  return "Extraction finished with no fields. Re-upload the PDF if preview fails, then try again.";
-}
-
 export function ExtractionPaperPanel({
   workspaceId,
   paperId,
@@ -75,7 +49,11 @@ export function ExtractionPaperPanel({
   const [draft, setDraft] = useState<{ value: string; source_quote: string; source_page: string; status: "confirmed" | "corrected" }>(
     { value: "", source_quote: "", source_page: "", status: "confirmed" }
   );
-  const [jobId, setJobId] = useState<string | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
+  const [logField, setLogField] = useState("");
+  const [logValue, setLogValue] = useState("");
+  const [logPage, setLogPage] = useState("");
+  const [logQuote, setLogQuote] = useState("");
 
   const modules = useQuery({
     queryKey: ["extraction-modules"],
@@ -92,34 +70,28 @@ export function ExtractionPaperPanel({
     enabled: !!workspaceId && paperId > 0,
   });
 
-  const jobQuery = useQuery({
-    queryKey: ["extraction-job", jobId],
-    queryFn: () => peggyApi.getExtractionJob(jobId!),
-    enabled: !!jobId,
-    refetchInterval: (q) => {
-      const st = q.state.data?.status;
-      if (st === "completed" || st === "failed") return false;
-      return 1500;
-    },
-  });
-
-  useEffect(() => {
-    const st = jobQuery.data?.status;
-    if (st === "completed" || st === "failed") {
+  const logMut = useMutation({
+    mutationFn: () =>
+      peggyApi.upsertExtractions(workspaceId, [
+        {
+          paper_id: paperId,
+          module: moduleId,
+          field: logField.trim(),
+          value: logValue.trim() || null,
+          source_page: logPage.trim() ? Number(logPage) : null,
+          source_quote: logQuote.trim() || null,
+          status: "confirmed",
+        },
+      ]),
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["extractions", workspaceId] });
       void queryClient.invalidateQueries({ queryKey: ["workspace-papers-summary", workspaceId] });
-      if (st === "completed") setJobId(null);
-    }
-  }, [jobQuery.data?.status, queryClient, workspaceId]);
-
-  const runExtract = useMutation({
-    mutationFn: () =>
-      peggyApi.startExtraction(workspaceId, {
-        paperIds: [paperId],
-        modules: [moduleId],
-        sourceTypes: ["literature"],
-      }),
-    onSuccess: (data) => setJobId(data.job_id),
+      setLogOpen(false);
+      setLogField("");
+      setLogValue("");
+      setLogPage("");
+      setLogQuote("");
+    },
   });
 
   const patchMut = useMutation({
@@ -144,7 +116,8 @@ export function ExtractionPaperPanel({
     });
   };
 
-  const jobRunning = runExtract.isPending || (!!jobId && jobQuery.data?.status !== "completed" && jobQuery.data?.status !== "failed");
+  const moduleDef = (modules.data?.modules ?? []).find((m) => m.id === moduleId);
+  const fieldOptions = moduleDef?.fields?.map((f) => f.id) ?? [];
 
   return (
     <Stack spacing={2} sx={{ height: "100%" }}>
@@ -157,7 +130,7 @@ export function ExtractionPaperPanel({
         </Typography>
         {!compact ? (
           <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.6 }}>
-            Review extracted fields. Confirm or correct before using coverage and gap analysis.
+            Log fields from the PDF. Open the file preview, then enter values here.
           </Typography>
         ) : null}
       </Box>
@@ -175,28 +148,12 @@ export function ExtractionPaperPanel({
             </MenuItem>
           ))}
         </Select>
-        <Button
-          variant="contained"
-          size="small"
-          disabled={jobRunning}
-          onClick={() => runExtract.mutate()}
-          sx={{ textTransform: "none" }}
-        >
-          {jobRunning ? <CircularProgress size={20} color="inherit" /> : "Run extraction"}
+        <Button variant="contained" size="small" onClick={() => setLogOpen(true)} sx={{ textTransform: "none" }}>
+          Log field
         </Button>
       </Stack>
 
-      {runExtract.isError ? <Alert severity="error">Could not start extraction job.</Alert> : null}
-      {jobQuery.data?.status === "failed" ? (
-        <Alert severity="error">
-          Extraction job failed.{jobQuery.data.error ? ` ${jobQuery.data.error}` : " Check that a PDF is ingested for this paper."}
-        </Alert>
-      ) : null}
-      {jobQuery.data?.status === "completed" && (jobQuery.data.result?.total_fields ?? 0) === 0 ? (
-        <Alert severity="warning">
-          {extractionJobHint(jobQuery.data.result)}
-        </Alert>
-      ) : null}
+      {logMut.isError ? <Alert severity="error">Could not save field.</Alert> : null}
 
       {extractions.isError ? (
         <Alert severity="error">Could not load extractions.</Alert>
@@ -216,7 +173,7 @@ export function ExtractionPaperPanel({
                 <TableRow>
                   <TableCell colSpan={4}>
                     <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-                      No fields yet. Run extraction after ingesting the full PDF.
+                      No fields yet. Log fields from the uploaded PDF.
                     </Typography>
                   </TableCell>
                 </TableRow>
@@ -291,6 +248,43 @@ export function ExtractionPaperPanel({
             sx={{ textTransform: "none" }}
           >
             {patchMut.isPending ? "Saving…" : "Save"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={logOpen} onClose={() => setLogOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Log field</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.5} sx={{ mt: 0.5 }}>
+            <Select
+              size="small"
+              displayEmpty
+              value={logField}
+              onChange={(e) => setLogField(String(e.target.value))}
+              renderValue={(v) => v || "Choose field"}
+            >
+              {fieldOptions.map((id) => (
+                <MenuItem key={id} value={id}>
+                  {id}
+                </MenuItem>
+              ))}
+            </Select>
+            <TextField label="Value" value={logValue} onChange={(e) => setLogValue(e.target.value)} fullWidth />
+            <TextField label="Quote (optional)" value={logQuote} onChange={(e) => setLogQuote(e.target.value)} fullWidth multiline minRows={2} />
+            <TextField label="Page" value={logPage} onChange={(e) => setLogPage(e.target.value)} fullWidth />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button variant="outlined" onClick={() => setLogOpen(false)} sx={{ textTransform: "none" }}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            disabled={!logField.trim() || logMut.isPending}
+            onClick={() => logMut.mutate()}
+            sx={{ textTransform: "none" }}
+          >
+            {logMut.isPending ? "Saving…" : "Save"}
           </Button>
         </DialogActions>
       </Dialog>

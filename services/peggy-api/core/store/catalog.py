@@ -199,9 +199,23 @@ async def record_export_audit(
     user_id: str, workspace_id: str | None, kind: str, nbytes: int
 ) -> None:
     try:
-        return await _backend().record_export_audit(user_id, workspace_id, kind, nbytes)
+        await _backend().record_export_audit(user_id, workspace_id, kind, nbytes)
+        from core.ai_event_log import record_export_event
+
+        await record_export_event(workspace_id=workspace_id, kind=kind, nbytes=nbytes)
     except Exception:
         return None
+
+
+async def record_ai_event(**kwargs) -> None:
+    try:
+        return await _backend().record_ai_event(**kwargs)
+    except Exception:
+        return None
+
+
+async def list_ai_events(user_id: str, *, limit: int = 100) -> list[dict]:
+    return await _backend().list_ai_events(user_id, limit=limit)
 
 
 async def save_workflow_run(**kwargs) -> dict:
@@ -245,7 +259,12 @@ async def get_study_design(user_id: str, workspace_id: str) -> dict | None:
 
 
 async def patch_study_design(user_id: str, workspace_id: str, patch: dict) -> dict | None:
-    return await _backend().patch_study_design(user_id, workspace_id, patch)
+    merged = await _backend().patch_study_design(user_id, workspace_id, patch)
+    if merged is not None and patch:
+        from core.ai_event_log import record_save_event
+
+        await record_save_event(workspace_id=workspace_id, sections=list(patch.keys()))
+    return merged
 
 
 async def get_project_admin(user_id: str, workspace_id: str) -> dict | None:

@@ -360,7 +360,7 @@ export function CorpusManagement() {
               <Stack spacing={1} sx={{ py: 4, px: 1, textAlign: "center" }}>
                 <Typography fontWeight={600}>Select a paper</Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Select a row to extract or review fields.
+                  Select a row to log or review fields.
                 </Typography>
               </Stack>
             ) : (

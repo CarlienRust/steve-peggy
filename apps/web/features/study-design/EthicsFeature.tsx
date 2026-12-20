@@ -27,64 +27,14 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { EthicsApprovalSection } from "@/features/study-design/EthicsApprovalSection";
 import { StudyDesignSaveBar } from "@/features/study-design/StudyDesignSaveBar";
 import { InfoTip } from "@/components/InfoTip";
-import { DisabledTooltipButton } from "@/components/DisabledTooltipButton";
 import { StatusChip } from "@/components/StatusChip";
 import { monoSx, peggyColors } from "@/theme/peggyTheme";
 import { peggyApi, formatApiError, queryKeys } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspaceContext";
 import { useStudyDesign } from "@/lib/useStudyDesign";
-import { blocksLlmGuidance } from "@/lib/sensitiveData";
 import { linkedDocumentsChanged, linkedDocumentsFromPapers } from "@/lib/studyDesign";
 
 type UploadResult = { name: string; ok: boolean; chunks?: number; error?: string };
-
-type ChecklistItem = { title: string; note: string; status: string; tone: "neutral" | "accent" | "warning" };
-
-function checklistFromBody(body: Record<string, unknown> | undefined): ChecklistItem[] {
-  if (!body) return [];
-  const items: ChecklistItem[] = [];
-  const raw = body.checklist;
-  if (Array.isArray(raw)) {
-    for (const entry of raw) {
-      if (typeof entry === "string" && entry.trim()) {
-        items.push({ title: entry.trim(), note: "From your cohort profile.", status: "To do", tone: "neutral" });
-      } else if (entry && typeof entry === "object") {
-        const rec = entry as Record<string, unknown>;
-        const title = String(rec.title ?? rec.item ?? rec.text ?? "").trim();
-        if (!title) continue;
-        const statusRaw = String(rec.status ?? "To do");
-        const tone: ChecklistItem["tone"] =
-          statusRaw.toLowerCase() === "drafted" || statusRaw.toLowerCase() === "done"
-            ? "accent"
-            : statusRaw.toLowerCase() === "unclear"
-              ? "warning"
-              : "neutral";
-        items.push({
-          title,
-          note: String(rec.note ?? rec.detail ?? rec.reason ?? "From your cohort profile."),
-          status: statusRaw,
-          tone,
-        });
-      }
-    }
-  }
-  const committee = typeof body.recommendedCommittee === "string" ? body.recommendedCommittee.trim() : "";
-  if (committee) {
-    items.unshift({
-      title: "Recommended committee",
-      note: committee,
-      status: "Drafted",
-      tone: "accent",
-    });
-  }
-  return items;
-}
-
-function markerColor(tone: ChecklistItem["tone"]) {
-  if (tone === "accent") return peggyColors.accent;
-  if (tone === "warning") return peggyColors.warning;
-  return peggyColors.muted;
-}
 
 export function EthicsFeature() {
   const queryClient = useQueryClient();
@@ -96,8 +46,6 @@ export function EthicsFeature() {
     activeWorkspace?.id
   );
   const ethics = studyDesign.ethics ?? {};
-  const samples = studyDesign.samples ?? {};
-  const llmBlocked = blocksLlmGuidance(samples.identifierLevel);
   const letters = useQuery({
     queryKey: queryKeys.corpus("ethics_documents", activeWorkspace?.id),
     queryFn: () => peggyApi.listCorpus("ethics_documents", activeWorkspace?.id),
@@ -105,11 +53,6 @@ export function EthicsFeature() {
   });
   const letterPapers = letters.data?.papers ?? [];
   const uploadsChanged = linkedDocumentsChanged(ethics.linkedDocuments, letterPapers);
-
-  const guidance = useMutation({
-    mutationFn: () => peggyApi.ethicsGuidance(activeWorkspace!.id, ethics.notes ?? ""),
-    onSuccess: () => saveSection("ethics", { lastGuidanceAt: new Date().toISOString() }),
-  });
 
   const addPdfFiles = useCallback((incoming: FileList | File[]) => {
     const pdfs = Array.from(incoming).filter(
@@ -163,8 +106,6 @@ export function EthicsFeature() {
   }
 
   const dirty = isSectionDirty("ethics") || uploadsChanged;
-  const clearQuestion = () => saveSection("ethics", { notes: "" });
-  const checklist = checklistFromBody(guidance.data?.body);
   const tableHeaders = ["Document", "Type", "Added", "Used for", "Status", ""];
 
   return (
@@ -182,99 +123,6 @@ export function EthicsFeature() {
           papers={letterPapers}
           onUploadClick={() => fileInputRef.current?.click()}
         />
-      </Paper>
-
-      <Paper variant="outlined" sx={{ p: 2.5 }}>
-        <Typography sx={{ ...monoSx, fontSize: 10, letterSpacing: "1.2px", color: peggyColors.accent }}>
-          ASK A QUESTION (OPTIONAL)
-        </Typography>
-        <Typography variant="h6" sx={{ mt: 0.5 }}>
-          Anything specific for your committee?
-        </Typography>
-        <TextField
-          value={ethics.notes ?? ""}
-          onChange={(e) => saveSection("ethics", { notes: e.target.value })}
-          placeholder="e.g. Do I need consent for stored samples?"
-          fullWidth
-          sx={{ mt: 2 }}
-        />
-        <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
-          <DisabledTooltipButton title={!ethics.acknowledgedSafety ? "Acknowledge data safety first" : ""}>
-            <span>
-              <Button
-                variant="contained"
-                disabled={llmBlocked || guidance.isPending || !ethics.acknowledgedSafety}
-                onClick={() => guidance.mutate()}
-                sx={{ textTransform: "none" }}
-              >
-                {guidance.isPending ? <CircularProgress size={22} color="inherit" /> : "Build checklist"}
-              </Button>
-            </span>
-          </DisabledTooltipButton>
-          <Button variant="text" onClick={clearQuestion} sx={{ textTransform: "none", color: peggyColors.accent }}>
-            Clear
-          </Button>
-        </Stack>
-      </Paper>
-
-      {llmBlocked && (
-        <Alert severity="warning">
-          Samples are identifiable. Switch to de-identified on Samples before AI guidance.
-        </Alert>
-      )}
-
-      {guidance.isError && <Alert severity="error">{formatApiError(guidance.error)}</Alert>}
-
-      <Paper variant="outlined" sx={{ p: 2.5 }}>
-        <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mb: 1 }}>
-          <Typography sx={{ ...monoSx, fontSize: 10, letterSpacing: "1.2px", color: peggyColors.accent }}>
-            CHECKLIST FROM YOUR COHORT
-          </Typography>
-          <InfoTip title="Guidance only. Your committee decides." />
-        </Stack>
-        {checklist.length === 0 ? (
-          <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
-            Build a checklist to see what your committee may ask for.
-          </Typography>
-        ) : (
-          <Stack>
-            {checklist.map((item) => (
-              <Stack
-                key={item.title}
-                direction="row"
-                spacing={2}
-                alignItems="center"
-                sx={{ py: 1, px: 1, borderBottom: `0.5px solid ${peggyColors.border}` }}
-              >
-                <Box
-                  sx={{
-                    width: 20,
-                    height: 20,
-                    borderRadius: "999px",
-                    bgcolor: markerColor(item.tone),
-                    border: `0.5px solid ${peggyColors.border}`,
-                    flexShrink: 0,
-                  }}
-                />
-                <Stack sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography fontWeight={500}>{item.title}</Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {item.note}
-                  </Typography>
-                </Stack>
-                <StatusChip
-                  tone={item.tone}
-                  label={item.status}
-                  sx={
-                    item.tone === "warning"
-                      ? { bgcolor: peggyColors.warning, color: peggyColors.foreground, borderColor: "transparent" }
-                      : undefined
-                  }
-                />
-              </Stack>
-            ))}
-          </Stack>
-        )}
       </Paper>
 
       <Paper variant="outlined" sx={{ overflow: "hidden" }}>

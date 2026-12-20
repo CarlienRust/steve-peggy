@@ -105,3 +105,21 @@ export function descriptiveR(ctx: ScriptContext): string {
 export function descriptiveSpss(ctx: ScriptContext): string {
   return renderTemplate(SPS, scriptVars(ctx));
 }
+
+/** CSV layout for Excel: formulas reference column letters from COLS row. */
+export function descriptiveExcel(ctx: ScriptContext): string {
+  const v = scriptVars(ctx);
+  const cols = (v.COLS_JSON as string) || "[]";
+  let names: string[] = [];
+  try {
+    names = JSON.parse(cols) as string[];
+  } catch {
+    names = [];
+  }
+  const header = ["variable", "n", "missing_pct", "mean", "sd", "notes"];
+  const lines = [header.join(",")];
+  for (const name of names) {
+    lines.push(`"${name.replace(/"/g, '""')}","=COUNTA(...)","=...","","","layout only"`);
+  }
+  return `# Paste into Excel or save as .csv\n# ${ctx.planSteps?.length ? `Plan: ${ctx.planSteps.join("; ")}` : ""}\n${lines.join("\n")}`;
+}

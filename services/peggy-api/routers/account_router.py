@@ -12,6 +12,15 @@ from core.store import catalog
 router = APIRouter(prefix="/account", tags=["account"])
 
 
+@router.get("/ai-events")
+async def list_ai_events(
+    user: AuthUser = Depends(get_current_user),
+    limit: int = Query(100, ge=1, le=500),
+):
+    rows = await catalog.list_ai_events(user.id, limit=limit)
+    return {"events": rows, "count": len(rows)}
+
+
 @router.get("/export")
 async def export_account(
     user: AuthUser = Depends(get_current_user),

@@ -190,7 +190,7 @@ export function GapsFeature() {
           <Typography fontWeight={600}>
             Quick scan
           </Typography>
-          <InfoTip title="Titles and abstracts until full texts are added." />
+          <InfoTip title="PubMed and web abstracts always included. Uploaded PDFs add full text." />
         </Stack>
 
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
@@ -288,7 +288,12 @@ export function GapsFeature() {
           <Stack spacing={2}>
             {visibleGaps.map(({ g, index: gapIndex }, i) => {
               const tags = suggestedSearchTags(g);
-              const basis = g.evidence_basis === "full_text" ? "Full text" : "Abstracts only";
+              const basis =
+                g.evidence_basis === "abstracts_and_full_text"
+                  ? "Abstracts + corpus"
+                  : g.evidence_basis === "full_text"
+                    ? "Full text"
+                    : "Abstracts";
               return (
                 <Box
                   key={`${g.topic}-${gapIndex}`}
